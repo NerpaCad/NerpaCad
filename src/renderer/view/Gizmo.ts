@@ -42,6 +42,7 @@ export type HandleSpec =
   | { kind: 'height' }
   | { kind: 'lift' }
   | { kind: 'rotate'; axis: 0 | 1 | 2 }
+  | { kind: 'twist' }
 
 export interface GizmoTarget {
   /** node frame without scale: T·R */
@@ -54,6 +55,10 @@ export interface GizmoTarget {
   planeBox: Box
   /** things that stay flat on the floor (tiles, robots): only the turn around Z */
   flat?: boolean
+  /** show the deformation handle on the top face of a supported primitive */
+  twist?: boolean
+  /** which transformed end is the original local top (negative Z scale swaps the ends) */
+  twistEnd?: 'min' | 'max'
 }
 
 interface HandleObj {
@@ -210,6 +215,21 @@ export class Gizmo {
         pick
       })
     }
+
+    // a separate top-face deformation handle; it twists the mesh, not the object's transform
+    {
+      const fillMat = new MeshBasicMaterial({ color: THEME.twist, side: DoubleSide })
+      const lineMat = new LineBasicMaterial({ color: THEME.handleOutline })
+      this.outlineMats.push(lineMat)
+      const fill = new Mesh(new BufferGeometry(), fillMat)
+      const outline = new LineLoop(new BufferGeometry(), lineMat)
+      const pick = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ visible: false, side: DoubleSide }))
+      const rim = new Mesh(new BufferGeometry(), this.rim(() => THEME.twist))
+      rim.name = 'rim'
+      const holder = new Group()
+      holder.add(fill, outline, pick, rim)
+      this.add({ spec: { kind: 'twist' }, obj: holder, mats: [fillMat], base: new Color(THEME.twist), hot: new Color(THEME.handleHot), pick })
+    }
   }
 
   private rim(of: () => string): MeshBasicMaterial {
@@ -241,7 +261,9 @@ export class Gizmo {
             ? THEME.handleSide
             : k === 'lift'
               ? THEME.lift
-              : THEME.rotate
+              : k === 'twist'
+                ? THEME.twist
+                : THEME.rotate
       )
       h.hot.set(k === 'rotate' ? THEME.rotateHot : THEME.handleHot)
     }
@@ -436,7 +458,13 @@ export class Gizmo {
         h.obj.visible = false
         continue
       }
-      if (s.kind === 'corner' || s.kind === 'side' || s.kind === 'height') {
+      if (s.kind === 'twist') {
+        if (!t.twist || !t.scaledBox) {
+          h.obj.visible = false
+          continue
+        }
+        this.layoutTwist(h, t.scaledBox, t.frame, camera, viewportHeight, t.twistEnd ?? 'max')
+      } else if (s.kind === 'corner' || s.kind === 'side' || s.kind === 'height') {
         if (!t.scaledBox || !this.showScale) {
           h.obj.visible = false
           continue
@@ -470,6 +498,40 @@ export class Gizmo {
         this.layoutArrow(h, s.axis, wb, wc, camPos, pxLocal, P, planeQ)
       }
     }
+  }
+
+  /** Magenta arrow on the top face: deforms the primitive around its own Z axis. */
+  private layoutTwist(h: HandleObj, b: Box, frame: Matrix4, camera: Camera, viewportHeight: number, end: 'min' | 'max'): void {
+    // Normalized basic primitives have their deformation axis at local X=Y=0. A twisted
+    // bounding box can drift for asymmetric shapes, but the actual axis does not.
+    const center = new Vector3(0, 0, end === 'max' ? b.max[2] : b.min[2])
+    const world = center.clone().applyMatrix4(frame)
+    const k = worldPerPixel(camera, world, viewportHeight)
+    const ha = Math.max(Math.abs(b.min[0]), Math.abs(b.max[0]))
+    const hb = Math.max(Math.abs(b.min[1]), Math.abs(b.max[1]))
+    const radius = Math.hypot(ha, hb) + 34 * k
+    const localCam = camera.getWorldPosition(new Vector3()).applyMatrix4(frame.clone().invert())
+    const toCam = localCam.sub(center)
+    const u = Math.sign(toCam.x) || 1
+    const v = Math.sign(toCam.y) || 1
+    const theta = Math.atan2(v * (hb + 1e-6), u * (ha + 1e-6))
+    const span = Math.min((120 * k) / radius, 1.3)
+    const outline = arrowOutline(radius, span, 2.6 * k, 12 * k, 7.5 * k)
+    const pickOutline = arrowOutline(radius, span, 9 * k, 12 * k, 12 * k)
+    const e = 2 * k
+    const rimOutline = arrowOutline(radius, span + (2 * e) / radius, 2.6 * k + e, 12 * k + e, 7.5 * k + e * 1.6)
+    const [fill, line, pick, rim] = h.obj.children as [Mesh, LineLoop, Mesh, Mesh]
+    fill.geometry.dispose()
+    line.geometry.dispose()
+    pick.geometry.dispose()
+    rim.geometry.dispose()
+    fill.geometry = shapeGeometry(outline)
+    line.geometry = loopGeometry(outline)
+    pick.geometry = shapeGeometry(pickOutline)
+    rim.geometry = shapeGeometry(rimOutline)
+    h.obj.position.copy(world)
+    h.obj.quaternion.setFromRotationMatrix(frame).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), theta))
+    h.obj.scale.setScalar(1)
   }
 
   /** Place a curved rotation arrow just outside the object, on the side facing the camera. */

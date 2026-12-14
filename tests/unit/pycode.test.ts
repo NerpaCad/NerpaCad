@@ -67,6 +67,23 @@ describe('blocks as Python', () => {
     if (python) expect(parses(code)).toBe(true)
   })
 
+  it('exports random integers with the same inclusive, normalized bounds', () => {
+    const program = workspaceJson([
+      start([
+        blk('nerpa_walk', {
+          CM: { block: blk('robo_random_int', { FROM: n(2.1), TO: n(8.9) }) }
+        })
+      ])
+    ])
+    const code = programToPython(program, 'hero')
+    expect(code).toContain('import math\nimport random')
+    expect(code).toContain('def random_int(a, b):\n    lo = math.ceil(min(a, b))\n    hi = math.floor(max(a, b))')
+    expect(code).toContain('return random.randint(lo, hi) if lo <= hi else lo')
+    expect(code).toContain('hero.walk(random_int(2.1, 8.9))')
+    expect(code).not.toContain('# ? robo_random_int')
+    if (python) expect(parses(code)).toBe(true)
+  })
+
   it('names Python accepts; an empty program is still valid', () => {
     expect(pyName('my var')).toBe('my_var')
     expect(pyName('2nd')).toBe('_2nd')

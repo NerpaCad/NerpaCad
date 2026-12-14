@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/p
 import { rmSync } from 'node:fs'
 import { basename, extname, join, normalize, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { compareVersions, parseUpdateInfo, validDownloadUrl } from './updateInfo'
 
 // Custom scheme so the packaged renderer (and its WebAssembly + worker) load from a
 // secure, fetch-capable origin instead of file://.
@@ -331,10 +332,68 @@ function registerMods(): void {
   })
 }
 
+// ---------------------------------------------------------------- updates
+
+const updatePrefsFile = () => process.env.CAD_UPDATE_PREFS_FILE || join(app.getPath('userData'), 'updates.json')
+const UPDATE_URL = 'https://nerpacad.ru/latest.json'
+
+async function skippedUpdate(): Promise<string> {
+  try {
+    const value = JSON.parse(await readFile(updatePrefsFile(), 'utf8')) as { skipped?: unknown }
+    return typeof value.skipped === 'string' ? value.skipped : ''
+  } catch {
+    return ''
+  }
+}
+
+function registerUpdates(): void {
+  ipcMain.handle('updates:check', async () => {
+    if (process.env.CAD_DISABLE_UPDATE_CHECK === '1') return null
+    try {
+      const response = await net.fetch(process.env.CAD_UPDATE_URL || UPDATE_URL, {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000)
+      })
+      if (!response.ok) return null
+      const text = await response.text()
+      if (text.length > 64_000) return null
+      const info = parseUpdateInfo(JSON.parse(text))
+      if (!info || compareVersions(info.version, app.getVersion()) <= 0 || info.version === (await skippedUpdate())) return null
+      return info
+    } catch {
+      // Updating is optional: offline, a timeout or a broken manifest must not interrupt the app.
+      return null
+    }
+  })
+  ipcMain.handle('updates:skip', async (_e, version: string) => {
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) return false
+    try {
+      await mkdir(join(updatePrefsFile(), '..'), { recursive: true })
+      const temp = updatePrefsFile() + '.tmp'
+      await writeFile(temp, JSON.stringify({ skipped: version }))
+      await rename(temp, updatePrefsFile())
+      return true
+    } catch {
+      return false
+    }
+  })
+  ipcMain.handle('updates:download', async (_e, url: string) => {
+    if (!validDownloadUrl(url)) return false
+    try {
+      await shell.openExternal(url)
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+
 function registerIpc(): void {
   registerAutosave()
   registerMods()
   registerRecent()
+  registerUpdates()
   ipcMain.handle('file:open', async (_e, kind: FileKind) => {
     if (!mainWindow) return null
     const r = await dialog.showOpenDialog(mainWindow, {

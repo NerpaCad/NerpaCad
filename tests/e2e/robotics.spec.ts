@@ -93,6 +93,23 @@ test('robotics: tiles snap to the grid, R turns them, sensors snap onto pads', a
   await app.close()
 })
 
+test('robotics: random integer is available in the Operators palette', async () => {
+  const { app, win } = await launch()
+  try {
+    await win.getByTestId('mode-robotics').click()
+    await win.getByTestId('add-robot').click()
+    await idle(win)
+    await win.locator('.blocklyToolboxCategory', { hasText: 'Операторы' }).click()
+    const randomBlock = win.locator('.blocklyFlyout .blocklyText', { hasText: 'случайное целое' })
+    await expect(randomBlock).toBeVisible()
+    await expect(win.locator('.blocklyToolboxFlyout')).toContainText('1')
+    await expect(win.locator('.blocklyToolboxFlyout')).toContainText('10')
+    await win.screenshot({ path: 'test-results/random-int-block.png' })
+  } finally {
+    await app.close()
+  }
+})
+
 test('robotics: keys typed in the block editor do not touch the shapes', async () => {
   const { app, win } = await launch()
   await win.getByTestId('mode-robotics').click()

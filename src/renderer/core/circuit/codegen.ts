@@ -223,6 +223,11 @@ function value(b: BlockJson, ctx: Ctx, want: 'num' | 'any' = 'num'): string {
     case 'robo_arith':
     case 'robo_logic':
       return `(${b.type === 'robo_logic' ? cond(b, 'A', ctx) : expr(b, 'A', ctx)} ${OPS[String(f.OP)] ?? '+'} ${b.type === 'robo_logic' ? cond(b, 'B', ctx) : expr(b, 'B', ctx)})`
+    case 'robo_random_int': {
+      const from = expr(b, 'FROM', ctx)
+      const to = expr(b, 'TO', ctx)
+      return `random((long)min(${from}, ${to}), (long)max(${from}, ${to}) + 1)`
+    }
     case 'robo_not':
       return `!(${cond(b, 'A', ctx)})`
     case 'ard_analog_read':

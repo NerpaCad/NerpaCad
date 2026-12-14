@@ -32,6 +32,7 @@ import { CircuitsPanel } from './CircuitsPanel'
 import { arduinoProgram } from './arduinoProgram'
 import * as C from './circuitActions'
 import { stopCircuit, toggleCircuit } from './circuitSim'
+import { UpdateDialog } from './UpdateDialog'
 
 const LEGEND = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'equal', 'regular', 'tangent', 'midpoint', 'symmetric', 'lock']
 
@@ -247,6 +248,7 @@ export function App() {
       {A.startScreen.value && !recoverOffer.value && <StartScreen />}
       {about && <AboutDialog onClose={() => setAbout(false)} />}
       {A.extrudeOpen.value && inSketch.value && <ExtrudeDialog />}
+      <UpdateDialog />
     </div>
   )
 }
@@ -421,6 +423,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     ['H / S', `${t('insp.hole')} / ${t('insp.solid')}`],
     ['D', t('tb.drop')],
     ['W', t('help.workplane')],
+    [t('help.twist'), t('help.twistDo')],
     ['L S R O A N Q G', `${t('help.sketchTools')}: ${t('help.sketchToolsDo')}`],
     ['C H V P K E T M D', `${t('help.sketchConstraints')}: ${t('help.sketchConstraintsDo')}`],
     ['R', `${t('tb.ruler')} / ${t('help.roboRotate')}`],

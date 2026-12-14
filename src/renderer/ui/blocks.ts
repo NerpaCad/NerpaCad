@@ -451,6 +451,7 @@ function definitions(): object[] {
       ],
       { output: 'Number', inputsInline: true }
     ),
+    def('robo_random_int', 'operator_blocks', 'blk.randomInt', [v('FROM', 'Number'), v('TO', 'Number')], { output: 'Number', inputsInline: true }),
     def(
       'robo_logic',
       'operator_blocks',
@@ -555,6 +556,7 @@ function commonCategories(extraControl: object[] = []): object[] {
         b('robo_logic'),
         b('robo_not'),
         b('robo_arith', { ...num('A', 0), ...num('B', 0) }),
+        b('robo_random_int', { ...num('FROM', 1), ...num('TO', 10) }),
         b('robo_number'),
         b('robo_text')
       ]

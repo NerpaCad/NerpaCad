@@ -148,6 +148,39 @@ describe('block interpreter', () => {
     expect(t.log).toEqual([[30, 30]])
   })
 
+  it('picks an inclusive random integer from either order of bounds', () => {
+    const randomBlock = (from: number, to: number): BlockJson => ({
+      type: 'robo_random_int',
+      inputs: {
+        FROM: { shadow: { type: 'robo_number', fields: { NUM: from } } },
+        TO: { shadow: { type: 'robo_number', fields: { NUM: to } } }
+      }
+    })
+    const motorWithPower = (power: BlockJson): BlockJson => ({ type: 'robo_forward', inputs: { POWER: { block: power } } })
+    const t = io()
+    const maxRandom = new Program(workspaceJson([start([motorWithPower(randomBlock(1, 3))])]), t.io, () => 0.999999)
+    maxRandom.tick(1 / 60)
+    expect(t.log).toEqual([[3, 3]])
+
+    const minRandom = new Program(workspaceJson([start([motorWithPower(randomBlock(3, 1))])]), t.io, () => 0)
+    minRandom.tick(1 / 60)
+    expect(t.log[1]).toEqual([1, 1])
+  })
+
+  it('rounds fractional bounds inward and returns the only available integer', () => {
+    const randomBlock: BlockJson = {
+      type: 'robo_random_int',
+      inputs: {
+        FROM: { shadow: { type: 'robo_number', fields: { NUM: 2.1 } } },
+        TO: { shadow: { type: 'robo_number', fields: { NUM: 2.9 } } }
+      }
+    }
+    const t = io()
+    const p = new Program(workspaceJson([start([{ type: 'robo_forward', inputs: { POWER: { block: randomBlock } } }])]), t.io, () => 0.5)
+    p.tick(1 / 60)
+    expect(t.log).toEqual([[3, 3]])
+  })
+
   it('skips blocks it does not know and ignores loose blocks', () => {
     const t = io()
     const p = new Program(workspaceJson([start([{ type: 'mystery' }, motors(7, 7)]), motors(9, 9)]), t.io)

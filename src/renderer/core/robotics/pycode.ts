@@ -11,7 +11,7 @@ import { topBlocks } from './interpreter'
 export type CodeActor = 'robot' | 'hero' | 'lamp'
 
 const PY_WORDS = new Set(
-  'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield print range wait robot hero lamp board lcd'.split(' ')
+  'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield print range wait robot hero lamp board lcd random_int'.split(' ')
 )
 
 /** A name Python accepts (letters of any alphabet, digits, _), not a keyword. */
@@ -39,6 +39,18 @@ interface Ctx {
   assigned: Set<string>
 }
 
+function usesBlock(program: unknown, type: string): boolean {
+  const visit = (b: BlockJson): boolean => {
+    if (b.type === type) return true
+    for (const input of Object.values(b.inputs ?? {})) {
+      if (input?.block && visit(input.block)) return true
+      if (input?.shadow && visit(input.shadow)) return true
+    }
+    return !!b.next?.block && visit(b.next.block)
+  }
+  return topBlocks(program).some(visit)
+}
+
 /** The program's text. `header`: a comment line on top (in the user's language). */
 export function programToPython(program: unknown, me: CodeActor, header = ''): string {
   const names = new Map<string, string>()
@@ -53,6 +65,18 @@ export function programToPython(program: unknown, me: CodeActor, header = ''): s
   }
   const out: string[] = []
   if (header) out.push(`# ${header}`, '')
+  if (usesBlock(program, 'robo_random_int')) {
+    out.push(
+      'import math',
+      'import random',
+      '',
+      'def random_int(a, b):',
+      '    lo = math.ceil(min(a, b))',
+      '    hi = math.floor(max(a, b))',
+      '    return random.randint(lo, hi) if lo <= hi else lo',
+      ''
+    )
+  }
   if (names.size) {
     for (const n of names.values()) out.push(`${n} = 0`)
     out.push('')
@@ -119,7 +143,7 @@ const EXPRESSIONS = new Set([
   'robo_light', 'robo_touch', 'robo_line_sensor', 'robo_line_black', 'nerpa_x', 'nerpa_y', 'nerpa_dir',
   'nerpa_touching', 'nerpa_distance', 'creature_ledge', 'creature_water', 'nerpa_in_water', 'creature_under',
   'creature_on', 'creature_ahead_is', 'pigeon_altitude', 'sound_volume_get', 'robo_timer', 'ard_analog_read',
-  'ard_digital_read', 'ard_ultrasonic', 'robo_compare', 'robo_arith', 'robo_logic', 'robo_not'
+  'ard_digital_read', 'ard_ultrasonic', 'robo_compare', 'robo_arith', 'robo_random_int', 'robo_logic', 'robo_not'
 ])
 
 function chain(first: BlockJson | undefined, ctx: Ctx, depth: number): string[] {
@@ -360,6 +384,8 @@ function expr(b: BlockJson, ctx: Ctx): string {
       const op = { SUB: '-', MUL: '*', DIV: '/' }[String(f.OP)] ?? '+'
       return `${operand(b, 'A', ctx, '0')} ${op} ${operand(b, 'B', ctx, '0')}`
     }
+    case 'robo_random_int':
+      return `random_int(${val(b, 'FROM', ctx)}, ${val(b, 'TO', ctx)})`
     case 'robo_logic':
       return `${operand(b, 'A', ctx, 'False')} ${f.OP === 'OR' ? 'or' : 'and'} ${operand(b, 'B', ctx, 'False')}`
     case 'robo_not':

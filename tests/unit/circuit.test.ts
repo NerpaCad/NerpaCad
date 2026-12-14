@@ -160,6 +160,31 @@ describe('Arduino code from blocks', () => {
     expect(code).toContain('if ((((millis() - startTime) / 1000.0) > 2)) {')
     expect(code).toContain('pinMode(A0, OUTPUT);')
   })
+
+  it('translates random integer blocks to an inclusive Arduino random range', () => {
+    const prog = workspaceJson([
+      start([
+        {
+          type: 'ard_analog_write',
+          fields: { PIN: 'D9' },
+          inputs: {
+            VALUE: {
+              block: {
+                type: 'robo_random_int',
+                inputs: {
+                  FROM: { shadow: { type: 'robo_number', fields: { NUM: 1 } } },
+                  TO: { shadow: { type: 'robo_number', fields: { NUM: 10 } } }
+                }
+              }
+            }
+          }
+        }
+      ])
+    ])
+    const code = arduinoCode(prog)
+    expect(code).toContain('random((long)min(1, 10), (long)max(1, 10) + 1)')
+    expect(code).not.toContain('Unsupported block: robo_random_int')
+  })
 })
 
 describe('.tcad version 4', () => {

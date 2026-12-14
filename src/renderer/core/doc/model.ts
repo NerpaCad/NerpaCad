@@ -131,6 +131,10 @@ export interface PrimParams {
   segments?: number
   tube?: number
   text?: string
+  /** enables the twist controls; the angle is kept while the deformation is switched off */
+  twistEnabled?: boolean
+  /** twist around the local Z axis, degrees; the bottom stays fixed */
+  twist?: number
   meshId?: string
   /** 'sketch' prims: the drawing (solved coordinates), extrusion depth (mm) and direction */
   sketch?: Sketch

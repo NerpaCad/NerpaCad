@@ -18,7 +18,8 @@ import { roboticsMode, sensorValues, simState } from '../core/robotics/state'
 import { TILE_KINDS, TILE_SIZE } from '../core/robotics/tiles'
 import { lenScale, unitName } from '../units'
 import { massOf } from './sim'
-import { setTransform, sizeToScale, updateNodes } from '../core/doc/ops'
+import { setTransform, setTwist, setTwistEnabled, sizeToScale, updateNodes } from '../core/doc/ops'
+import { canTwist, clampTwist, twistActive } from '../core/doc/twist'
 import { PALETTE } from '../core/doc/shapes'
 import { commit, doc, selectedNodes, selection } from '../core/doc/store'
 import { geom } from '../core/geom/client'
@@ -274,9 +275,40 @@ function ParamFields({ node, meshError }: { node: PrimNode; meshError: boolean }
     )
   }
   if (isPart(node.prim)) return <PartFields node={node} type={node.prim} set={(part) => set({ part })} />
-  if (!hasSeg && node.prim !== 'text' && node.prim !== 'mesh') return null
+  if (!hasSeg && node.prim !== 'text' && node.prim !== 'mesh' && !canTwist(node)) return null
   return (
     <div class="fields">
+      {canTwist(node) && (
+        <>
+          <label class="check-row" title={t('twist.tip')}>
+            <input
+              type="checkbox"
+              checked={twistActive(p)}
+              onChange={(e) => commit(setTwistEnabled(doc.value, node.id, (e.currentTarget as HTMLInputElement).checked))}
+              data-testid="twist-enabled"
+            />
+            {t('twist.label')}
+          </label>
+          {twistActive(p) && (
+            <div class="field-row two">
+              <NumberField
+                label="∠"
+                value={p.twist ?? 0}
+                min={-360}
+                max={360}
+                step={5}
+                digits={1}
+                title={t('twist.tip')}
+                onCommit={(v) => commit(setTwist(doc.value, node.id, clampTwist(v)))}
+                testId="param-twist"
+              />
+              <button class="btn small" title={t('twist.tip')} onClick={() => commit(setTwist(doc.value, node.id, 0))} data-testid="twist-reset">
+                {t('twist.reset')}
+              </button>
+            </div>
+          )}
+        </>
+      )}
       {node.prim === 'text' && (
         <>
           <div class="field-row-title">{t('insp.text')}</div>

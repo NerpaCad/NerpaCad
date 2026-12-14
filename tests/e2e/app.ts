@@ -14,11 +14,16 @@ export async function launch(env: Record<string, string> = {}): Promise<{ app: E
     process.platform === 'linux'
       ? ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
       : []
+  // A killed app can leave its renderer/GPU children holding the profile briefly. Isolate each
+  // launch so that this cannot lock the next test's cache or single-instance check on Windows.
+  const userDataDir = env.CAD_USER_DATA_DIR || mkdtempSync(join(tmpdir(), 'nerpa-profile-'))
   const app = await electron.launch({
-    args: [resolve(__dirname, '../..'), ...extra],
+    args: [resolve(__dirname, '../..'), `--user-data-dir=${userDataDir}`, ...extra],
     env: {
       ...process.env,
       CAD_SKIP_CLOSE_PROMPT: '1',
+      // update tests opt in explicitly; the rest of the suite never depends on the network
+      CAD_DISABLE_UPDATE_CHECK: '1',
       ELECTRON_RENDERER_URL: '',
       CAD_AUTOSAVE_DIR: mkdtempSync(join(tmpdir(), 'nerpa-autosave-')),
       // no mods unless a test brings its own (the developer's mods/ folder is not used)

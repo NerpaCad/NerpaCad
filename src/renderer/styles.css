@@ -2109,6 +2109,36 @@ body.shape-dragging .empty-hint {
 .modal.small {
   width: min(360px, 92vw);
 }
+.update-back {
+  z-index: 70;
+}
+.modal.update-dialog {
+  width: min(460px, 92vw);
+}
+.update-message {
+  margin: 8px 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.update-current {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.update-notes {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
 .blockly-prompt .modal p {
   margin: 0 0 10px;
 }

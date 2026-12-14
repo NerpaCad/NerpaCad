@@ -13,6 +13,7 @@ import { validProgram } from './program'
 import { validateSketch } from '../sketch/validate'
 import { clampGear } from '../doc/gear'
 import { PART_TYPES, clampPart, isPart } from '../doc/parts'
+import { canTwistPrim, clampTwist } from '../doc/twist'
 
 export const TCAD_FORMAT = 'nerpacad-project'
 /** the format id written by Cad System, the program's old name; such files still open */
@@ -114,6 +115,11 @@ export function parseDoc(text: string): Doc {
     } else if (n.kind === 'prim') {
       if (!PRIMS.includes(n.prim)) bad('prim')
       if (!n.params || typeof n.params !== 'object') bad('params')
+      if (n.params.twistEnabled !== undefined && (typeof n.params.twistEnabled !== 'boolean' || !canTwistPrim(n.prim))) bad('twistEnabled')
+      if (n.params.twist !== undefined) {
+        if (!isNum(n.params.twist) || !canTwistPrim(n.prim) || n.params.twist < -360 || n.params.twist > 360) bad('twist')
+        n.params.twist = clampTwist(n.params.twist)
+      }
       if (n.prim === 'mesh' && !(n.params.meshId && n.params.meshId in meshes)) bad('meshId')
       if (n.params.source !== undefined && (typeof n.params.source !== 'string' || n.params.source.length > 4096)) bad('source')
       if (n.params.prop !== undefined && (n.prim !== 'mesh' || typeof n.params.prop !== 'string' || !ROBOT_ID.test(n.params.prop))) bad('prop')

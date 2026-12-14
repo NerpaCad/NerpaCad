@@ -18,6 +18,7 @@ import { type PlacedTerrain, isLand, nearestSurface, slope } from '../core/robot
 import { animateWater, landKey, landNeighbours, landVisual } from './landVisuals'
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Box, DecorKind, Doc, DocNode } from '../core/doc/model'
+import { hasActiveTwist } from '../core/doc/twist'
 import { decorVisual } from './decorVisuals'
 import { propVisual } from './modProps'
 import { type SealLook, animateCreature, creatureModel, setCreatureLook } from './creatureVisuals'
@@ -529,7 +530,10 @@ export class SceneSync {
 
     // terrain pieces always show their outline (darker when not selected); landscape tiles only when selected
     const terrain = n.kind === 'prim' && n.prim === 'terrain' && !isLand(n.params.terrain?.kind ?? 'platform')
-    if ((selected || terrain) && obj.mesh && obj.key) {
+    // Twisting turns former coplanar triangles into a dense curved surface. Showing every
+    // dihedral edge exposes the whole triangulation instead of the object's meaningful outline.
+    const twisted = hasActiveTwist(n)
+    if ((selected || terrain) && obj.mesh && obj.key && !twisted) {
       if (!obj.edges) {
         const entry = this.geos.get(obj.key)!
         if (!entry.edges) entry.edges = new EdgesGeometry(entry.geometry, 25)

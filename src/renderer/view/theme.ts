@@ -23,6 +23,7 @@ export interface SceneColors {
 
   rotate: string
   rotateHot: string
+  twist: string
   protractor: string
   sweep: string
 
@@ -75,6 +76,7 @@ export const THEME: SceneColors = {
 
   rotate: '#00f0ff',
   rotateHot: '#fcee0a',
+  twist: '#ff2a9d',
   protractor: '#00f0ff',
   sweep: '#fcee0a',
 

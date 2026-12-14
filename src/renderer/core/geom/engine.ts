@@ -20,6 +20,8 @@ import { buildProfile } from '../sketch/profile'
 import { revolveSetup } from '../sketch/revolve'
 import { robotSpec } from '../robotics/robot'
 import { profileOf } from '../robotics/creatures'
+import { canTwistPrim, twistAngle } from '../doc/twist'
+import { twistManifold } from './twist'
 
 /** radius of a bulb lamp on the robotics field, mm */
 export const LAMP_RADIUS = 22
@@ -81,7 +83,7 @@ function signature(n: DocNode): unknown {
     if (n.prim === 'light') return ['l', p.light?.kind ?? null, p.light?.kind === 'spot' ? (p.light.tilt ?? 0) : null]
     if (n.prim === 'gear') return ['g', p.gear ?? null]
     if (isPart(n.prim)) return ['part', n.prim, clampPart(n.prim, p.part)]
-    return ['p', n.prim, p.segments ?? null, p.tube ?? null, p.text ?? null, p.meshId ?? null]
+    return ['p', n.prim, p.segments ?? null, p.tube ?? null, p.text ?? null, twistAngle(p) || null, p.meshId ?? null]
   }
   return ['g', n.children.map((c) => [signature(c), c.transform, c.isHole ? 1 : 0])]
 }
@@ -447,7 +449,8 @@ export class GeomEngine {
         return moved
       }
     }
-    return normalize(m)
+    const normalized = normalize(m)
+    return canTwistPrim(n.prim) ? twistManifold(this.w, normalized, twistAngle(p)) : normalized
   }
 }
 

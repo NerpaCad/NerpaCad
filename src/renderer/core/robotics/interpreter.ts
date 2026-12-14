@@ -199,7 +199,8 @@ export class Program {
 
   constructor(
     program: unknown,
-    private io: RobotIO
+    private io: RobotIO,
+    private random: () => number = Math.random
   ) {
     const p = program as { variables?: { id?: unknown }[] } | null
     for (const v of Array.isArray(p?.variables) ? p!.variables! : []) if (typeof v?.id === 'string') this.vars.set(v.id, 0)
@@ -761,6 +762,16 @@ export class Program {
           default:
             return a + c
         }
+      }
+      case 'robo_random_int': {
+        const from = this.value(b, 'FROM')
+        const to = this.value(b, 'TO')
+        const min = Math.ceil(Math.min(from, to))
+        const max = Math.floor(Math.max(from, to))
+        if (min > max) return min
+        const sample = this.random()
+        const unit = Number.isFinite(sample) ? clamp(sample, 0, 1 - Number.EPSILON) : 0
+        return min + Math.floor(unit * (max - min + 1))
       }
       case 'robo_logic': {
         const a = this.bool(b, 'A')

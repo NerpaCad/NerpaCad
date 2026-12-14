@@ -20,6 +20,7 @@ import {
   unionBoxes,
   boxCenter
 } from './model'
+import { canTwist, clampTwist, twistActive } from './twist'
 
 export type Axis = 0 | 1 | 2
 export type AlignMode = 'min' | 'center' | 'max'
@@ -55,6 +56,28 @@ const sameTransform = (a: Transform, b: Transform) =>
 
 export function setTransform(doc: Doc, id: string, t: Transform): Doc {
   return mapTop(doc, [id], (n) => (sameTransform(n.transform, t) ? n : { ...n, transform: t }))
+}
+
+/** Twist one basic primitive around its local Z axis without changing its transform. */
+export function setTwist(doc: Doc, id: string, angle: number): Doc {
+  const twist = clampTwist(angle)
+  return mapTop(doc, [id], (n) => {
+    if (!canTwist(n) || n.kind !== 'prim') return n
+    if ((twist === 0 && n.params.twist === undefined) || (twist !== 0 && n.params.twist === twist)) return n
+    const params = { ...n.params }
+    if (twist) params.twist = twist
+    else delete params.twist
+    return { ...n, params }
+  })
+}
+
+/** Show/hide the twist controls and deformation, keeping the angle for the next time it is enabled. */
+export function setTwistEnabled(doc: Doc, id: string, enabled: boolean): Doc {
+  return mapTop(doc, [id], (n) => {
+    if (!canTwist(n) || n.kind !== 'prim') return n
+    if (n.params.twistEnabled === enabled || (!enabled && n.params.twistEnabled === undefined && !twistActive(n.params))) return n
+    return { ...n, params: { ...n.params, twistEnabled: enabled } }
+  })
 }
 
 export function setColor(doc: Doc, ids: string[], color: string): Doc {

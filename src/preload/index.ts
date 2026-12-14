@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { UpdateInfo } from '../main/updateInfo'
 
 export type FileKind = 'project' | 'stl' | 'obj' | 'dxf' | 'svg' | 'png' | 'webm'
 
@@ -37,6 +38,10 @@ const api = {
   recentAdd: (entry: { path: string; name: string; thumb?: string }): Promise<boolean> => ipcRenderer.invoke('recent:add', entry),
   recentRemove: (path: string): Promise<boolean> => ipcRenderer.invoke('recent:remove', path),
   recentOpen: (path: string): Promise<OpenedFile | null> => ipcRenderer.invoke('recent:open', path),
+  /** Optional update check; downloading opens the release page in the system browser. */
+  updateCheck: (): Promise<UpdateInfo | null> => ipcRenderer.invoke('updates:check'),
+  updateSkip: (version: string): Promise<boolean> => ipcRenderer.invoke('updates:skip', version),
+  updateDownload: (url: string): Promise<boolean> => ipcRenderer.invoke('updates:download', url),
   /** how often to autosave, ms (tests make it short) */
   autosaveEvery: Number(process.env.CAD_AUTOSAVE_MS) || 60_000,
   /** Full path of a file dropped onto the window. */

@@ -46,7 +46,8 @@ import {
 import { type Frame, GROUND, frameFromHit, frameMatrix } from '../core/doc/workplane'
 import { type Box2, type Guide, snapToGuides } from '../core/doc/snapping'
 import { type DimLabel, dims, sameDims, separateDims } from './dims'
-import { type Axis, alignNodes, moveNodes, rotateNodes, setTransform, sizeToScale } from '../core/doc/ops'
+import { type Axis, alignNodes, moveNodes, rotateNodes, setTransform, setTwist, sizeToScale } from '../core/doc/ops'
+import { canTwist, clampTwist, twistActive } from '../core/doc/twist'
 import { type AlignDot, AlignTool } from './AlignTool'
 import {
   aligning,
@@ -126,6 +127,20 @@ type Drag =
       last: number
       total: number
       start: number
+    }
+  | {
+      type: 'twist'
+      base: Doc
+      id: string
+      center: Vector3
+      axisWorld: Vector3
+      frameInv: Matrix4
+      cx: number
+      cy: number
+      last: number
+      total: number
+      initial: number
+      applied: number
     }
 
 interface ScaleCtx {
@@ -1535,7 +1550,7 @@ export class Viewport {
           new Vector3(1, 1, 1)
         )
         const { lo, hi } = scaledBox(obj.box, t.scale)
-        this.gizmo.setTarget({ frame, scaledBox: { min: lo, max: hi }, plane: this.wp, planeBox: wb }, true)
+        this.gizmo.setTarget({ frame, scaledBox: { min: lo, max: hi }, plane: this.wp, planeBox: wb, twist: canTwist(n) && twistActive(n.kind === 'prim' ? n.params : {}), twistEnd: t.scale[2] < 0 ? 'min' : 'max' }, true)
         return
       }
     }
@@ -1606,7 +1621,8 @@ export class Viewport {
       this.drag.type === 'move' ||
       this.drag.type === 'scale' ||
       this.drag.type === 'lift' ||
-      this.drag.type === 'rotate'
+      this.drag.type === 'rotate' ||
+      this.drag.type === 'twist'
     ) {
       cancelGesture()
     }
@@ -1805,6 +1821,9 @@ export class Viewport {
       case 'rotate':
         this.doRotate(dd, e)
         break
+      case 'twist':
+        this.doTwist(dd, e)
+        break
     }
   }
 
@@ -1823,6 +1842,7 @@ export class Viewport {
       case 'scale':
       case 'lift':
       case 'rotate':
+      case 'twist':
         endGesture()
         break
       case 'box':
@@ -1876,7 +1896,7 @@ export class Viewport {
     const spec = this.gizmo.pick(this.setRay(e.clientX, e.clientY))
     if (this.gizmo.setHover(spec)) this.invalidate()
     if (spec) {
-      this.renderer.domElement.style.cursor = spec.kind === 'rotate' ? 'grab' : 'pointer'
+      this.renderer.domElement.style.cursor = spec.kind === 'rotate' || spec.kind === 'twist' ? 'grab' : 'pointer'
       return
     }
     const hit = this.pickNode(e.clientX, e.clientY)
@@ -1974,6 +1994,35 @@ export class Viewport {
     if (ids.length === 0) return
     this.gizmo.setActive(spec)
     const camDir = this.camera.getWorldDirection(new Vector3())
+
+    if (spec.kind === 'twist') {
+      if (ids.length !== 1) return
+      const id = ids[0]
+      const node = doc.value.nodes.find((n) => n.id === id)
+      const obj = this.sync.objects.get(id)
+      if (!canTwist(node) || node?.kind !== 'prim' || !twistActive(node.params) || !obj?.box) return
+      const t = node.transform
+      const rot = quatFromRotation(t.rotation)
+      const frame = new Matrix4().compose(new Vector3(...t.position), rot, new Vector3(1, 1, 1))
+      const frameInv = frame.clone().invert()
+      const { lo, hi } = scaledBox(obj.box, t.scale)
+      const cx = 0
+      const cy = 0
+      const center = new Vector3(cx, cy, t.scale[2] < 0 ? lo[2] : hi[2]).applyMatrix4(frame)
+      const axisWorld = new Vector3(0, 0, 1).applyQuaternion(rot)
+      const plane = new Plane().setFromNormalAndCoplanarPoint(axisWorld, center)
+      const p = this.rayPlane(e.clientX, e.clientY, plane)
+      if (!p) return
+      const local = p.clone().applyMatrix4(frameInv)
+      const startDeg = (Math.atan2(local.y - cy, local.x - cx) * 180) / Math.PI
+      const base = beginGesture()
+      const k = this.worldPerPixelAt(center)
+      const r = Math.max(p.distanceTo(center), 40 * k)
+      this.gizmo.showProtractor(2, center, r, startDeg, k, rot)
+      const initial = node.params.twist ?? 0
+      this.drag = { type: 'twist', base, id, center, axisWorld, frameInv, cx, cy, last: startDeg, total: 0, initial, applied: initial }
+      return
+    }
 
     if (spec.kind === 'rotate') {
       const wb = this.wpSelectionBox(ids)
@@ -2176,6 +2225,31 @@ export class Viewport {
     previewGesture(terrain ? turnTerrainPieces(d.base, turned, d.ids, d.ids.length > 1 ? [d.center.x, d.center.y] : undefined) : turned)
     this.gizmo.setSweep(snapped)
     this.showLabel(e, `${snapped > 0 ? '+' : ''}${fmt(snapped)}°`)
+  }
+
+  private doTwist(d: Extract<Drag, { type: 'twist' }>, e: PointerEvent): void {
+    const plane = new Plane().setFromNormalAndCoplanarPoint(d.axisWorld, d.center)
+    const p = this.rayPlane(e.clientX, e.clientY, plane)
+    if (!p) return
+    const local = p.applyMatrix4(d.frameInv)
+    const a = (Math.atan2(local.y - d.cy, local.x - d.cx) * 180) / Math.PI
+    let delta = a - d.last
+    while (delta > 180) delta -= 360
+    while (delta < -180) delta += 360
+    d.total += delta
+    d.last = a
+    const step = e.shiftKey ? 1 : 5
+    const applied = clampTwist(d.initial + Math.round(d.total / step) * step)
+    // Do not accumulate invisible turns beyond a limit: reversing at the limit responds at once.
+    if ((applied === 360 && d.initial + d.total > 360) || (applied === -360 && d.initial + d.total < -360)) {
+      d.total = applied - d.initial
+    }
+    if (applied !== d.applied) {
+      d.applied = applied
+      previewGesture(setTwist(d.base, d.id, applied))
+    }
+    this.gizmo.setSweep(applied - d.initial)
+    this.showLabel(e, `${applied > 0 ? '+' : ''}${fmt(applied)}°`)
   }
 
   // ---------------------------------------------------------------- ruler
