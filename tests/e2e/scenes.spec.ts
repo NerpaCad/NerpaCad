@@ -46,7 +46,7 @@ test('the 3D model and the robotics field are separate scenes in one project', a
   await win.keyboard.press('Control+S')
   await expect.poll(() => existsSync(file)).toBe(true)
   const saved = JSON.parse(readFileSync(file, 'utf8'))
-  expect(saved.version).toBe(6)
+  expect(saved.version).toBe(7)
   expect(saved.doc.nodes).toHaveLength(1)
   expect(saved.doc.robo).toHaveLength(2)
   expect(await win.title()).not.toContain('•')

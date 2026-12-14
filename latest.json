@@ -1,4 +1,9 @@
 {
-  "version": "0.3.2",
-  "download": "https://nerpacad.ru/"
+  "version": "0.3.3",
+  "download": "https://github.com/NerpaCad/NerpaCad/releases/tag/v0.3.3",
+  "notes": {
+    "ru": "Скручивание, случайные числа, общие программы, подложки и уведомления об обновлениях",
+    "en": "Twisting, random numbers, shared programs, reference images and update notifications",
+    "zh": "模型扭曲、随机数、共享程序、参考图片和更新通知"
+  }
 }

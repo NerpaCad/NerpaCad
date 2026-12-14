@@ -1654,6 +1654,28 @@ body.shape-dragging .empty-hint {
   color: var(--muted);
   font-size: 12px;
 }
+.program-library {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.program-library select {
+  min-width: 170px;
+  max-width: min(320px, 45vw);
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+.program-uses {
+  margin-left: auto;
+  white-space: nowrap;
+}
 .blockly-wrap {
   position: relative;
   flex: 1;

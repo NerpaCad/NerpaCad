@@ -2,7 +2,7 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
-import { type Doc, type DocNode, isRoboNode, SENSOR_TYPES, SPECIES, type MeshData, sceneNodes, type TileKind } from '../doc/model'
+import { type Doc, type DocNode, isRoboNode, SENSOR_TYPES, SPECIES, type MeshData, sceneNodes, type TileKind, type SharedProgram } from '../doc/model'
 import { ROBOT_ID, knownRobot, robotSpec } from '../robotics/robot'
 import { TILE_KINDS } from '../robotics/tiles'
 import { TERRAIN_KINDS, normTerrain } from '../robotics/terrain'
@@ -24,8 +24,8 @@ export const LEGACY_FORMAT = 'cad-system-project'
  * weights), 4 = circuits, 5 = separate scenes: `nodes` is the 3D model, `robo` the robotics field.
  * Older files load too: their tiles and robots were on one field with the shapes, see `parseDoc`.
  */
-/** 6: landscape tiles, water and scenery on the robotics field (laid out like 5) */
-export const TCAD_VERSION = 6
+/** 6: landscape tiles, water and scenery on the robotics field (laid out like 5); 7: shared programs */
+export const TCAD_VERSION = 7
 
 /** The document as it is written to a file: the scenes by name, whichever was on screen. */
 export interface FileDoc {
@@ -35,6 +35,9 @@ export interface FileDoc {
   /** the robotics field (version 5) */
   robo?: DocNode[]
   meshes?: Record<string, MeshData>
+  /** shared actor programs (version 7) */
+  programs?: SharedProgram[]
+  images?: Record<string, string>
   circuit?: unknown
   /** symmetry mode of the 3D scene */
   symmetry?: { x?: boolean; y?: boolean }
@@ -44,7 +47,7 @@ export interface FileDoc {
 
 export interface TcadFile {
   format: typeof TCAD_FORMAT | typeof LEGACY_FORMAT
-  version: 1 | 2 | 3 | 4 | 5 | 6
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7
   app: string
   doc: FileDoc
 }
@@ -55,6 +58,8 @@ export function serializeDoc(doc: Doc): string {
     nodes: sceneNodes(doc, 'model'),
     robo: sceneNodes(doc, 'robo'),
     meshes: doc.meshes,
+    ...(doc.programs?.length ? { programs: doc.programs } : {}),
+    ...(doc.images && Object.keys(doc.images).length ? { images: doc.images } : {}),
     ...(doc.circuit ? { circuit: doc.circuit } : {}),
     ...(doc.symmetry && (doc.symmetry.x || doc.symmetry.y) ? { symmetry: doc.symmetry } : {}),
     ...(doc.view ? { view: doc.view } : {})
@@ -76,7 +81,7 @@ export function parseDoc(text: string): Doc {
   if (!f || (f.format !== TCAD_FORMAT && f.format !== LEGACY_FORMAT) || !f.doc || !Array.isArray(f.doc.nodes)) {
     throw new FileFormatError('not a project')
   }
-  if (![1, 2, 3, 4, 5, 6].includes(f.version as number)) throw new FileFormatError('unsupported version')
+  if (![1, 2, 3, 4, 5, 6, 7].includes(f.version as number)) throw new FileFormatError('unsupported version')
   if ((f.version ?? 0) >= 5 && !Array.isArray(f.doc.robo)) throw new FileFormatError('no robotics scene')
   const doc = f.doc
   const meshes = doc.meshes ?? {}
@@ -85,6 +90,31 @@ export function parseDoc(text: string): Doc {
     if (!isNumArray(m?.vertices) || !isNumArray(m?.triangles) || m.triangles.length % 3 !== 0) {
       throw new FileFormatError('bad mesh')
     }
+  }
+  const rawPrograms: unknown = doc.programs
+  if (rawPrograms !== undefined && (!Array.isArray(rawPrograms) || rawPrograms.length > 1024)) throw new FileFormatError('bad programs')
+  const programs: SharedProgram[] = []
+  const programIds = new Set<string>()
+  for (const p of (rawPrograms ?? []) as unknown[]) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw new FileFormatError('bad shared program')
+    const entry = p as Partial<SharedProgram>
+    if (typeof entry.id !== 'string' || !ROBOT_ID.test(entry.id) || programIds.has(entry.id)) throw new FileFormatError('bad shared program id')
+    if (typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 80 || !validProgram(entry.program)) {
+      throw new FileFormatError('bad shared program')
+    }
+    programIds.add(entry.id)
+    programs.push({ id: entry.id, name: entry.name, program: entry.program })
+  }
+  const rawImages: unknown = doc.images
+  if (rawImages !== undefined && (!rawImages || typeof rawImages !== 'object' || Array.isArray(rawImages))) throw new FileFormatError('bad images')
+  const images: Record<string, string> = {}
+  const imageEntries = Object.entries((rawImages ?? {}) as Record<string, unknown>)
+  if (imageEntries.length > 16) throw new FileFormatError('too many images')
+  for (const [id, data] of imageEntries) {
+    if (!ROBOT_ID.test(id) || typeof data !== 'string' || data.length > 11_500_000 || !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data)) {
+      throw new FileFormatError('bad image')
+    }
+    images[id] = data
   }
   const ids = new Set<string>()
   const check = (n: DocNode, depth: number) => {
@@ -121,6 +151,13 @@ export function parseDoc(text: string): Doc {
         n.params.twist = clampTwist(n.params.twist)
       }
       if (n.prim === 'mesh' && !(n.params.meshId && n.params.meshId in meshes)) bad('meshId')
+      if (n.prim === 'reference') {
+        const r = n.params.reference
+        if (!r || typeof r !== 'object' || !(r.imageId in images) || !isNum(r.width) || !isNum(r.height) || r.width <= 0 || r.height <= 0 || r.width > 100_000 || r.height > 100_000) bad('reference')
+        const ref = r!
+        if (!isNum(ref.opacity) || ref.opacity < 0 || ref.opacity > 100 || typeof ref.visible !== 'boolean' || typeof ref.locked !== 'boolean') bad('reference')
+        n.params = { reference: { imageId: ref.imageId, width: ref.width, height: ref.height, opacity: ref.opacity, visible: ref.visible, locked: ref.locked } }
+      }
       if (n.params.source !== undefined && (typeof n.params.source !== 'string' || n.params.source.length > 4096)) bad('source')
       if (n.params.prop !== undefined && (n.prim !== 'mesh' || typeof n.params.prop !== 'string' || !ROBOT_ID.test(n.params.prop))) bad('prop')
       if (n.prim === 'sketch') {
@@ -173,11 +210,14 @@ export function parseDoc(text: string): Doc {
         }
         const program = r!.program
         if (program !== undefined && !validProgram(program)) bad('program')
+        const programRef = r!.programRef
+        if (programRef !== undefined && (typeof programRef !== 'string' || !ROBOT_ID.test(programRef))) bad('programRef')
         n.params = {
           robot: {
             model: r!.model,
             sensors: r!.sensors.map((sn) => ({ port: sn.port, type: sn.type })),
-            ...(program !== undefined ? { program } : {})
+            ...(program !== undefined ? { program } : {}),
+            ...(programRef !== undefined ? { programRef } : {})
           }
         }
       }
@@ -188,6 +228,8 @@ export function parseDoc(text: string): Doc {
         for (const k of ['brightness', 'angle', 'tilt'] as const) if (!isNum(l![k])) bad('lamp')
         const program = l!.program
         if (program !== undefined && !validProgram(program)) bad('program')
+        const programRef = l!.programRef
+        if (programRef !== undefined && (typeof programRef !== 'string' || !ROBOT_ID.test(programRef))) bad('programRef')
         n.params = {
           light: {
             kind: l!.kind,
@@ -195,7 +237,8 @@ export function parseDoc(text: string): Doc {
             brightness: Math.max(0, Math.min(100, l!.brightness)),
             angle: Math.max(10, Math.min(170, l!.angle)),
             tilt: Math.max(0, Math.min(90, l!.tilt)),
-            ...(program !== undefined ? { program } : {})
+            ...(program !== undefined ? { program } : {}),
+            ...(programRef !== undefined ? { programRef } : {})
           }
         }
       }
@@ -218,13 +261,15 @@ export function parseDoc(text: string): Doc {
         if (!np || typeof np !== 'object') bad('seal')
         const program = np!.program
         if (program !== undefined && !validProgram(program)) bad('program')
+        const programRef = np!.programRef
+        if (programRef !== undefined && (typeof programRef !== 'string' || !ROBOT_ID.test(programRef))) bad('programRef')
         // the cheetah and the pigeon came with format 6; without a species it is the seal
         const species = np!.species
         if (species !== undefined && !SPECIES.includes(species)) bad('species')
         // a hero from a mod: its id (the mod may be missing here; it then looks like its species)
         const model = np!.model
         if (model !== undefined && (typeof model !== 'string' || !ROBOT_ID.test(model))) bad('hero model')
-        n.params = { nerpa: { ...(program !== undefined ? { program } : {}), ...(species ? { species } : {}), ...(model ? { model } : {}) } }
+        n.params = { nerpa: { ...(program !== undefined ? { program } : {}), ...(programRef !== undefined ? { programRef } : {}), ...(species ? { species } : {}), ...(model ? { model } : {}) } }
       }
     } else bad('kind')
   }
@@ -257,13 +302,15 @@ export function parseDoc(text: string): Doc {
     nodes: model,
     parked: robo,
     meshes,
+    ...(programs.length ? { programs } : {}),
+    ...(imageEntries.length ? { images } : {}),
     ...(circuit ? { circuit } : {}),
     ...(symmetry ? { symmetry } : {}),
     ...(doc.view !== undefined ? { view: normView(doc.view) } : {})
   }
 }
 
-const PRIMS = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'torus', 'wedge', 'polygon', 'icosahedron', 'hemisphere', 'roundRoof', 'text', 'mesh', 'sketch', 'tile', 'robot', 'gear', 'light', 'nerpa', 'terrain', 'decor', ...PART_TYPES]
+const PRIMS = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'torus', 'wedge', 'polygon', 'icosahedron', 'hemisphere', 'roundRoof', 'text', 'mesh', 'reference', 'sketch', 'tile', 'robot', 'gear', 'light', 'nerpa', 'terrain', 'decor', ...PART_TYPES]
 
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v)

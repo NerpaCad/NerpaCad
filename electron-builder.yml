@@ -30,6 +30,7 @@ nsis:
   multiLanguageInstaller: true
   license: LICENSE
 linux:
+  syncDesktopName: true
   target:
     - target: AppImage
       arch: [x64]

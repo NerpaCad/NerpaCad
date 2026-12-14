@@ -6,7 +6,7 @@
  * button, shadows for the light sensor) go to a `Probe` when one is given.
  */
 import type { Doc, DocNode, LightParams, PrimNode, RobotSensor } from '../doc/model'
-import { transformMatrix } from '../doc/model'
+import { actorProgram, transformMatrix } from '../doc/model'
 import { Vector3 } from 'three'
 import { type Done, type LampIO, type NerpaIO, Program, type RobotIO, type SoundIO, type TargetKind } from './interpreter'
 import type { SoundSink } from './sounds'
@@ -242,7 +242,7 @@ export class RoboWorld {
           program: null
         }
         for (const s of r.sensors) if (s.type === 'flashlight') r.flash.set(s.port, { on: false, brightness: 100 })
-        r.program = new Program(n.params.robot.program, { ...w.robotIO(r), broadcast: w.broadcast })
+        r.program = new Program(actorProgram(n, doc.programs), { ...w.robotIO(r), broadcast: w.broadcast })
         robots.push(r)
       } else if (isPrim(n, 'light') && n.params.light) {
         const p = { ...DEFAULT_LIGHT, ...n.params.light }
@@ -261,7 +261,7 @@ export class RoboWorld {
           on: p.on,
           program: null
         }
-        l.program = new Program(n.params.light.program, { lamp: lampIO(l), broadcast: w.broadcast })
+        l.program = new Program(actorProgram(n, doc.programs), { lamp: lampIO(l), broadcast: w.broadcast })
         lights.push(l)
       } else if (isPrim(n, 'nerpa') && n.params.nerpa) {
         const { pose, z } = floorPose(n)
@@ -269,7 +269,7 @@ export class RoboWorld {
         const under = nearestSurface(terrain, pose.x, pose.y, z)
         s.seal.z = under.z
         s.seal.wet = !!under.water && canSwim(s.seal.profile)
-        s.program = new Program(n.params.nerpa.program, { nerpa: w.nerpaIO(s.seal), sound: w.soundIO(s.seal.id), broadcast: w.broadcast })
+        s.program = new Program(actorProgram(n, doc.programs), { nerpa: w.nerpaIO(s.seal), sound: w.soundIO(s.seal.id), broadcast: w.broadcast })
         seals.push(s)
       }
     }

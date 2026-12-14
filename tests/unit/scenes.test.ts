@@ -28,7 +28,7 @@ describe('two scenes in one project', () => {
     const robot = robotNode(150, 150, 0, 'r')
     const onRobo = withScene({ ...emptyDoc(), nodes: [box], parked: [robot] }, 'robo')
     const f = JSON.parse(serializeDoc(onRobo))
-    expect(f.version).toBe(6)
+    expect(f.version).toBe(7)
     expect(f.doc.nodes.map((n: { id: string }) => n.id)).toEqual([box.id])
     expect(f.doc.robo.map((n: { id: string }) => n.id)).toEqual([robot.id])
     const back = parseDoc(serializeDoc(onRobo))

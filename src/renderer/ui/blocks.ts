@@ -8,7 +8,7 @@ import * as En from 'blockly/msg/en'
 import * as Ru from 'blockly/msg/ru'
 import * as Zh from 'blockly/msg/zh-hans'
 import { math as mathBlocks, variables as variableBlocks } from 'blockly/blocks'
-import { type ActorKind, type Species, actorProgram } from '../core/doc/model'
+import { type ActorKind, type Species, actorProgram, EMPTY_ACTOR_PROGRAM } from '../core/doc/model'
 import { doc } from '../core/doc/store'
 import { EVENT_KEYS, msgName } from '../core/robotics/interpreter'
 import { type Key, lang, t } from '../i18n'
@@ -42,7 +42,7 @@ export function messageNames(): string[] {
     }
     for (const v of Object.values(o)) walk(v)
   }
-  for (const n of doc.peek().nodes) walk(actorProgram(n))
+  for (const n of doc.peek().nodes) walk(actorProgram(n, doc.peek().programs))
   for (const n of madeNames) found.add(n)
   const first = t('blk.msgDefault')
   found.delete(first)
@@ -792,6 +792,6 @@ export function defineBlocks(): void {
 }
 
 /** A new robot's program: just the start block, ready for blocks to be snapped under it. */
-export const EMPTY_PROGRAM = { blocks: { languageVersion: 0, blocks: [{ type: 'robo_start', x: 40, y: 40 }] } }
+export const EMPTY_PROGRAM = EMPTY_ACTOR_PROGRAM
 
 export { Blockly }

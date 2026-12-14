@@ -14,7 +14,7 @@ import { PartBuilder } from './parts'
 import type { Font } from 'opentype.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { Box, DocNode, MeshData, PrimNode } from '../doc/model'
-import { transformMatrix } from '../doc/model'
+import { isReferenceNode, transformMatrix } from '../doc/model'
 import { textContours } from './text'
 import { buildProfile } from '../sketch/profile'
 import { revolveSetup } from '../sketch/revolve'
@@ -155,7 +155,7 @@ export class GeomEngine {
           : 0
     try {
       for (const n of nodes) {
-        if (n.isHole) continue
+        if (n.isHole || isReferenceNode(n)) continue
         const man = this.manifoldOf(n)
         const key = geomKey(n)
         if (n.kind === 'prim' && this.errors.has(key) && n.params.meshId && this.meshes[n.params.meshId]) {
@@ -201,6 +201,7 @@ export class GeomEngine {
     const holes: Manifold[] = []
     try {
       for (const c of children) {
+        if (isReferenceNode(c)) continue
         const m = this.manifoldOf(c).transform(toMat4(transformMatrix(c.transform)))
         ;(c.isHole ? holes : solids).push(m)
       }

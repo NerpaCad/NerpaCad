@@ -12,6 +12,7 @@ import {
   type Vec3,
   cleanNum,
   cleanVec,
+  isReferenceNode,
   matrixToTransform,
   newId,
   quatFromRotation,
@@ -55,7 +56,7 @@ const sameTransform = (a: Transform, b: Transform) =>
   sameVec(a.position, b.position) && sameVec(a.rotation, b.rotation) && sameVec(a.scale, b.scale)
 
 export function setTransform(doc: Doc, id: string, t: Transform): Doc {
-  return mapTop(doc, [id], (n) => (sameTransform(n.transform, t) ? n : { ...n, transform: t }))
+  return mapTop(doc, [id], (n) => (sameTransform(n.transform, t) || (isReferenceNode(n) && n.kind === 'prim' && n.params.reference?.locked) ? n : { ...n, transform: t }))
 }
 
 /** Twist one basic primitive around its local Z axis without changing its transform. */
@@ -397,20 +398,25 @@ export function sizeToScale(localBox: Box, size: Vec3, current: Vec3): Vec3 {
   }) as Vec3
 }
 
-/** Remove imported meshes no longer referenced by any node of either scene. */
+/** Remove imported meshes and reference images no longer referenced by either scene. */
 export function pruneMeshes(doc: Doc): Doc {
   const keys = Object.keys(doc.meshes)
-  if (keys.length === 0) return doc
   const used = new Set<string>()
+  const usedImages = new Set<string>()
   const walk = (ns: DocNode[]) =>
     ns.forEach((n) => {
       if (n.kind === 'group') walk(n.children)
-      else if (n.params.meshId) used.add(n.params.meshId)
+      else {
+        if (n.params.meshId) used.add(n.params.meshId)
+        if (n.params.reference) usedImages.add(n.params.reference.imageId)
+      }
     })
   walk(doc.nodes)
   walk(doc.parked)
-  if (keys.every((k) => used.has(k))) return doc
   const meshes: Doc['meshes'] = {}
   for (const k of keys) if (used.has(k)) meshes[k] = doc.meshes[k]
-  return { ...doc, meshes }
+  const images: Doc['images'] = {}
+  for (const [k, data] of Object.entries(doc.images ?? {})) if (usedImages.has(k)) images[k] = data
+  if (keys.every((k) => used.has(k)) && Object.keys(images).length === Object.keys(doc.images ?? {}).length) return doc
+  return { ...doc, meshes, ...(Object.keys(images).length ? { images } : { images: undefined }) }
 }

@@ -144,6 +144,9 @@ export function Toolbar(props: { onHelp: () => void; onAbout: () => void }) {
           >
             <Icon.sketch />
           </ToolButton>
+          <ToolButton title={t('ref.add')} onClick={() => void A.importReferenceImage()} testId="tb-reference">
+            <Icon.image />
+          </ToolButton>
         </div>
       )}
       {!sk && !circ && <ShapeTools n={locked ? 0 : n} hasGroup={hasGroup && !locked} robo={robo} />}
@@ -337,7 +340,7 @@ function MoreMenu({ n, hasGroup, robo, shapes }: { n: number; hasGroup: boolean;
           </div>
           {shapes && (
             <div class="m-sec">
-              <button class="menu-item" disabled={n === 0} onClick={() => (close(), A.copy())}>
+                            <button class="menu-item" disabled={n === 0} onClick={() => (close(), A.copy())}>
                 {t('tb.copy')} <kbd>Ctrl+C</kbd>
               </button>
               <button class="menu-item" onClick={() => (close(), A.paste())}>

@@ -72,7 +72,7 @@ export function ShapesPanel() {
           </button>
         ))}
       </div>
-      <p class="panel-hint">{t(tab === 'param' ? 'shapes.paramHint' : 'shapes.hint')}</p>
+            <p class="panel-hint">{t(tab === 'param' ? 'shapes.paramHint' : 'shapes.hint')}</p>
     </aside>
   )
 }

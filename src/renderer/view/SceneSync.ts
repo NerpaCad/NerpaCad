@@ -2,13 +2,18 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  DoubleSide,
   EdgesGeometry,
   Group,
   Light,
   LineSegments,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
+  SRGBColorSpace,
+  TextureLoader,
   Object3D,
   Vector3
 } from 'three'
@@ -18,6 +23,7 @@ import { type PlacedTerrain, isLand, nearestSurface, slope } from '../core/robot
 import { animateWater, landKey, landNeighbours, landVisual } from './landVisuals'
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Box, DecorKind, Doc, DocNode } from '../core/doc/model'
+import { isReferenceNode } from '../core/doc/model'
 import { hasActiveTwist } from '../core/doc/twist'
 import { decorVisual } from './decorVisuals'
 import { propVisual } from './modProps'
@@ -84,6 +90,7 @@ export class NodeObject extends Group {
   pads: Group | null = null
   /** lamps: the body's own material (it glows in the lamp's colour) */
   lampMat: MeshStandardMaterial | null = null
+  referenceKey = ''
 
   constructor(id: string) {
     super()
@@ -135,6 +142,11 @@ export class SceneSync {
       }
       obj.renderOrder = i
       applyTransform(obj, n)
+      if (isReferenceNode(n)) {
+        this.syncReference(obj, n, doc, sel.has(n.id))
+        return
+      }
+      obj.visible = true
       if (n.kind === 'prim' && n.prim === 'tile') placeTile(obj, n, terrain)
       const o = this.overrides.get(n.id)
       if (o) setMatrix(obj, o)
@@ -149,6 +161,11 @@ export class SceneSync {
       if (!seen.has(id)) {
         this.root.remove(obj)
         this.objects.delete(id)
+        if (obj.mesh?.material instanceof MeshBasicMaterial) {
+          obj.mesh.material.map?.dispose()
+          obj.mesh.material.dispose()
+        }
+        obj.mesh?.geometry.dispose()
         this.dropVisual(obj)
         obj.lampMat?.dispose()
         obj.lampMat = null
@@ -248,6 +265,49 @@ export class SceneSync {
   private resync(): void {
     if (this.last) this.sync(this.last.doc, this.last.sel)
     this.onChange()
+  }
+
+  // ------------------------------------------------------------ reference images
+
+  private syncReference(obj: NodeObject, n: DocNode, d: Doc, selected: boolean): void {
+    if (n.kind !== 'prim' || !n.params.reference) return
+    const r = n.params.reference
+    const data = d.images?.[r.imageId] ?? ''
+    const key = `${r.imageId}:${r.width}:${r.height}:${data.length}`
+    obj.visible = r.visible
+    obj.box = { min: [-r.width / 2, -r.height / 2, 0], max: [r.width / 2, r.height / 2, 0] }
+    obj.key = `reference:${key}`
+    if (obj.referenceKey !== key) {
+      const old = obj.mesh?.material
+      if (old instanceof MeshBasicMaterial) {
+        old.map?.dispose()
+        old.dispose()
+      }
+      obj.mesh?.geometry.dispose()
+      if (!obj.mesh) {
+        obj.mesh = new Mesh()
+        obj.mesh.userData.nodeObject = obj
+        obj.add(obj.mesh)
+      }
+      obj.mesh.geometry = new PlaneGeometry(r.width, r.height)
+      const texture = data ? new TextureLoader().load(data, () => this.onChange()) : null
+      if (texture) texture.colorSpace = SRGBColorSpace
+      obj.mesh.material = new MeshBasicMaterial({ map: texture, transparent: true, side: DoubleSide, depthWrite: false })
+      obj.referenceKey = key
+      obj.edges?.geometry.dispose()
+      obj.edges = null
+    }
+    if (obj.mesh?.material instanceof MeshBasicMaterial) obj.mesh.material.opacity = r.opacity / 100
+    if (selected && obj.mesh) {
+      if (!obj.edges) {
+        obj.edges = new LineSegments(new EdgesGeometry(obj.mesh.geometry), selectionEdgeMaterial)
+        obj.edges.raycast = () => undefined
+        obj.add(obj.edges)
+      }
+    } else if (obj.edges) {
+      obj.remove(obj.edges)
+      obj.edges = null
+    }
   }
 
   // ------------------------------------------------------------ robotics
@@ -454,7 +514,12 @@ export class SceneSync {
   }
 
   pickables(): Object3D[] {
-    return [...this.objects.values()]
+    if (!this.last) return [...this.objects.values()]
+    return [...this.objects.values()].filter((obj) => {
+      const n = this.last!.doc.nodes.find((node) => node.id === obj.nodeId)
+      if (!n) return false
+      return !isReferenceNode(n) || (n.kind === 'prim' && n.params.reference?.visible && !n.params.reference.locked)
+    })
   }
 
   private syncGeometry(obj: NodeObject, n: DocNode): void {

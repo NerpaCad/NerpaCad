@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { doc } from '../core/doc/store'
 import { activeBlocks, programActor, simActive } from '../core/robotics/state'
 import { speciesOf } from '../core/robotics/creatures'
-import { actorProgram } from '../core/doc/model'
+import { actorProgram, actorProgramRef, programUseCount } from '../core/doc/model'
 import { type Key, lang, t } from '../i18n'
 import { themeId } from '../themes'
 import * as A from './actions'
@@ -18,10 +18,24 @@ import { programToPython } from '../core/robotics/pycode'
 const SAVE_DELAY = 300
 
 /** Whose program the editor shows and how it is saved: a robot, an Arduino… */
+export interface ProgramTarget {
+  id: string
+  name: string
+  program: unknown
+  kind?: string
+  shared?: { id: string; name: string; uses: number }
+}
+
 export interface ProgramSource {
   /** `kind` picks the block palette (a robot, a seal, a lamp…) */
-  target: ReadonlySignal<{ id: string; name: string; program: unknown; kind?: string } | null>
-  save(id: string, program: unknown): void
+  target: ReadonlySignal<ProgramTarget | null>
+  save(id: string, program: unknown, expectedRef?: string | null): void
+  /** the library and its controls are used by robotics, not by the Arduino source */
+  library?: ReadonlySignal<{ id: string; name: string }[]>
+  share?(id: string): void
+  assign?(id: string, programId: string): void
+  independent?(id: string): void
+  rename?(programId: string, name: string): void
   /** blocks being run, per target id */
   active: ReadonlySignal<Record<string, string[]>>
   /** a run is on: no editing */
@@ -39,11 +53,24 @@ export interface ProgramSource {
 export const robotProgram: ProgramSource = {
   target: computed(() => {
     const a = programActor.value
-    return a
-      ? { id: a.node.id, name: a.node.name, program: actorProgram(a.node), kind: a.kind === 'nerpa' ? `nerpa:${speciesOf(a.node.params.nerpa?.species)}` : a.kind }
-      : null
+    if (!a) return null
+    const d = doc.value
+    const ref = actorProgramRef(a.node)
+    const shared = ref ? d.programs?.find((p) => p.id === ref) : undefined
+    return {
+      id: a.node.id,
+      name: a.node.name,
+      program: actorProgram(a.node, d.programs),
+      kind: a.kind === 'nerpa' ? `nerpa:${speciesOf(a.node.params.nerpa?.species)}` : a.kind,
+      ...(shared ? { shared: { id: shared.id, name: shared.name, uses: programUseCount(d, shared.id) } } : {})
+    }
   }),
-  save: (id, p) => A.setProgram(id, p),
+  save: (id, p, expectedRef) => A.setProgram(id, p, expectedRef),
+  library: computed(() => (doc.value.programs ?? []).map((p) => ({ id: p.id, name: p.name }))),
+  share: (id) => { A.shareProgram(id) },
+  assign: (id, programId) => A.assignSharedProgram(id, programId),
+  independent: (id) => A.makeProgramIndependent(id),
+  rename: (programId, name) => A.renameSharedProgram(programId, name),
   active: activeBlocks,
   locked: simActive,
   toolbox: (kind) => toolboxFor((kind as Parameters<typeof toolboxFor>[0] | undefined) ?? 'robot'),
@@ -149,6 +176,42 @@ export function BlocklyPanel({ source = robotProgram }: { source?: ProgramSource
           </div>
         )}
       </div>
+      {source.library && robot && (
+        <div class="program-library" data-testid="program-library">
+          <select
+            value={robot.shared?.id ?? ''}
+            disabled={source.locked.value}
+            onChange={(e) => {
+              const value = (e.currentTarget as HTMLSelectElement).value
+              if (value) source.assign?.(robot.id, value)
+              else source.independent?.(robot.id)
+            }}
+            data-testid="program-select"
+            title={t('robo.programAssignment')}
+          >
+            <option value="">{t('robo.independentProgram')}</option>
+            {source.library.value.map((p) => <option value={p.id}>{p.name}</option>)}
+          </select>
+          {!robot.shared ? (
+            <button type="button" class="btn small" disabled={source.locked.value} onClick={() => source.share?.(robot.id)} data-testid="program-share">
+              {t('robo.makeShared')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              class="btn small"
+              disabled={source.locked.value}
+              onClick={() => Blockly.dialog.prompt(t('robo.renameProgram'), robot.shared!.name, (name) => {
+                if (name !== null) source.rename?.(robot.shared!.id, name)
+              })}
+              data-testid="program-rename"
+            >
+              {t('robo.rename')}
+            </button>
+          )}
+          {robot.shared && <span class="program-uses" data-testid="program-uses">{t('robo.programUses', { n: robot.shared.uses })}</span>}
+        </div>
+      )}
       {!robot ? (
         <div class="blockly-empty">{t(source.empty)}</div>
       ) : view === 'code' && source.code ? (
@@ -210,6 +273,8 @@ function BlocklyHost({ source }: { source: ProgramSource }) {
     })
 
     let robotId: string | null = null
+    let loadedRef: string | null = null
+    let targetKey = ''
     /** the program as last loaded or saved, to tell our own saves from outside changes */
     let lastJson = ''
     let loading = false
@@ -221,7 +286,7 @@ function BlocklyHost({ source }: { source: ProgramSource }) {
       if (!robotId || loading) return
       const program = Blockly.serialization.workspaces.save(ws)
       lastJson = JSON.stringify(program)
-      source.save(robotId, program)
+      source.save(robotId, program, loadedRef)
     }
 
     const load = (program: unknown) => {
@@ -254,9 +319,12 @@ function BlocklyHost({ source }: { source: ProgramSource }) {
         void doc.value
         untracked(() => {
           if (!r) return
-          if (r.id !== robotId) {
+          const key = `${r.id}:${r.shared?.id ?? ''}`
+          if (key !== targetKey) {
             if (timer) save()
             robotId = r.id
+            loadedRef = r.shared?.id ?? null
+            targetKey = key
             load(r.program)
             return
           }

@@ -19,11 +19,14 @@ import {
   type SensorType,
   actorKind,
   actorProgram,
+  actorProgramRef,
   type TileKind,
   type MaterialKind,
   boxCenter,
   emptyDoc,
+  EMPTY_ACTOR_PROGRAM,
   isRoboNode,
+  isReferenceNode,
   newId,
   withScene
 } from '../core/doc/model'
@@ -152,6 +155,7 @@ const shapeNameKey: Record<PrimType, Key> = {
   roundRoof: 'shape.roundRoof',
   text: 'shape.text',
   mesh: 'shape.mesh',
+  reference: 'shape.reference',
   sketch: 'shape.sketch',
   tile: 'shape.tile',
   robot: 'shape.robot',
@@ -255,7 +259,7 @@ export function cut(): void {
 export function paste(): void {
   if (!clipboard) return
   // tiles and robots belong to the robotics field: they are not pasted into the 3D model
-  const nodes = doc.value.scene === 'robo' ? clipboard.nodes : clipboard.nodes.filter((n) => !isRoboNode(n))
+  const nodes = doc.value.scene === 'robo' ? clipboard.nodes.filter((n) => !isReferenceNode(n)) : clipboard.nodes.filter((n) => !isRoboNode(n))
   if (!nodes.length) return
   pasteCount++
   const off = 10 * pasteCount
@@ -272,7 +276,7 @@ export const hasClipboard = () => clipboard !== null
 /** Selected ids without tiles and robots (they cannot become holes, groups or mirror images). */
 function modelIds(ids = selection.value): string[] {
   const set = new Set(ids)
-  return doc.value.nodes.filter((n) => set.has(n.id) && !isRoboNode(n)).map((n) => n.id)
+  return doc.value.nodes.filter((n) => set.has(n.id) && !isRoboNode(n) && !isReferenceNode(n)).map((n) => n.id)
 }
 
 export function setSelectedHole(isHole: boolean): void {
@@ -720,10 +724,46 @@ export function importStlData(data: ArrayBuffer, name: string): void {
   }
 }
 
+export async function importReferenceImage(): Promise<void> {
+  const f = await guarded(() => window.api.openFile('image'))
+  if (f) await importReferenceData(f.data, f.name)
+}
+
+/** Add a PNG/JPEG as a non-printing plane. Kept separate for drag-and-drop and tests. */
+export async function importReferenceData(data: ArrayBuffer, name: string): Promise<void> {
+  try {
+    if (data.byteLength > 8 * 1024 * 1024) {
+      notify(t('ref.tooBig'), 'error')
+      return
+    }
+    if (Object.keys(doc.value.images ?? {}).length >= 16) {
+      notify(t('ref.tooMany'), 'error')
+      return
+    }
+    const mime = /\.jpe?g$/i.test(name) ? 'image/jpeg' : 'image/png'
+    const bitmap = await createImageBitmap(new Blob([data], { type: mime }))
+    const width = 100
+    const height = width * bitmap.height / bitmap.width
+    bitmap.close()
+    const bytes = new Uint8Array(data)
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 32_768) binary += String.fromCharCode(...bytes.subarray(i, i + 32_768))
+    const imageId = newId()
+    const node = createShape('reference', name.replace(/\.(png|jpe?g)$/i, ''), [0, 0, 0], {
+      params: { reference: { imageId, width, height, opacity: 50, visible: true, locked: false } }
+    })
+    const d = { ...doc.value, images: { ...doc.value.images, [imageId]: `data:${mime};base64,${btoa(binary)}` } }
+    commit(addNodes(d, [node]), [node.id])
+    setTimeout(() => vp?.fitView(), 200)
+  } catch {
+    notify(t('ref.bad'), 'error')
+  }
+}
+
 export async function exportModel(format: 'stl' | 'obj', onlySelected: boolean): Promise<void> {
   const set = new Set(selection.value)
   // tiles and robots are not part of the model that gets printed
-  const nodes = doc.value.nodes.filter((n) => (!onlySelected || set.has(n.id)) && !isRoboNode(n))
+  const nodes = doc.value.nodes.filter((n) => (!onlySelected || set.has(n.id)) && !isRoboNode(n) && !isReferenceNode(n))
   if (!nodes.some((n) => !n.isHole)) {
     notify(t('export.nothing'), 'error')
     return
@@ -749,13 +789,16 @@ export async function loadStartupFile(): Promise<void> {
   })
 }
 
-/** Files dragged from Explorer: .stl is imported, .nerpa (or an old .tcad) is opened. */
+/** Files dragged from Explorer: STL and reference images are imported, .nerpa/.tcad is opened. */
 export async function openDroppedFiles(files: FileList): Promise<void> {
   for (const file of Array.from(files)) {
     const lower = file.name.toLowerCase()
     if (lower.endsWith('.stl')) {
       const data = await guarded(() => file.arrayBuffer())
       if (data) importStlData(data, file.name)
+    } else if (/\.(png|jpe?g)$/.test(lower)) {
+      const data = await guarded(() => file.arrayBuffer())
+      if (data) await importReferenceData(data, file.name)
     } else if (lower.endsWith('.nerpa') || lower.endsWith('.tcad')) {
       if (!confirmDiscard()) return
       const data = await guarded(() => file.arrayBuffer())
@@ -1181,21 +1224,69 @@ export function detachSensor(robotId: string, port: number): void {
   )
 }
 
+function actorWithProgram(n: DocNode, program: unknown, programRef: string | undefined): DocNode {
+  if (n.kind !== 'prim') return n
+  const p = n.params
+  if (p.robot) return { ...n, params: { ...p, robot: { ...p.robot, program, programRef } } }
+  if (p.nerpa) return { ...n, params: { ...p, nerpa: { ...p.nerpa, program, programRef } } }
+  if (p.light) return { ...n, params: { ...p, light: { ...p.light, program, programRef } } }
+  return n
+}
+
 /** Save the block program of a robot, a seal or a lamp (one undo step; no-op when nothing changed). */
-export function setProgram(id: string, program: unknown): void {
-  const n = doc.value.nodes.find((x) => x.id === id)
+export function setProgram(id: string, program: unknown, expectedRef?: string | null): void {
+  const d = doc.value
+  const n = d.nodes.find((x) => x.id === id)
   if (!n || !actorKind(n)) return
+  const ref = actorProgramRef(n)
+  if (expectedRef !== undefined && ref !== (expectedRef ?? undefined)) return
+  const shared = ref ? d.programs?.find((p) => p.id === ref) : undefined
+  if (shared) {
+    if (JSON.stringify(shared.program ?? null) === JSON.stringify(program ?? null)) return
+    commit({ ...d, programs: d.programs!.map((p) => p.id === shared.id ? { ...p, program } : p) })
+    return
+  }
   if (JSON.stringify(actorProgram(n) ?? null) === JSON.stringify(program ?? null)) return
-  commit(
-    updateNodes(doc.value, [id], (x) => {
-      if (x.kind !== 'prim') return x
-      const p = x.params
-      if (p.robot) return { ...x, params: { ...p, robot: { ...p.robot, program } } }
-      if (p.nerpa) return { ...x, params: { ...p, nerpa: { ...p.nerpa, program } } }
-      if (p.light) return { ...x, params: { ...p, light: { ...p.light, program } } }
-      return x
-    })
-  )
+  commit(updateNodes(d, [id], (x) => actorWithProgram(x, program, undefined)))
+}
+
+/** Put the actor's current blocks into the project library and link the actor to them. */
+export function shareProgram(id: string, name?: string): string | null {
+  const d = doc.value
+  const n = d.nodes.find((x) => x.id === id)
+  if (!n || !actorKind(n)) return null
+  const existing = actorProgramRef(n)
+  if (existing) return existing
+  const program = actorProgram(n) ?? EMPTY_ACTOR_PROGRAM
+  const programId = newId()
+  const entry = { id: programId, name: name?.trim().slice(0, 80) || t('robo.sharedProgramName', { n: (d.programs?.length ?? 0) + 1 }), program }
+  commit({ ...updateNodes(d, [id], (x) => actorWithProgram(x, actorProgram(x), programId)), programs: [...(d.programs ?? []), entry] })
+  return programId
+}
+
+/** Assign an existing library program; the local blocks stay as a recovery copy. */
+export function assignSharedProgram(id: string, programId: string): void {
+  const d = doc.value
+  if (!d.programs?.some((p) => p.id === programId)) return
+  const n = d.nodes.find((x) => x.id === id)
+  if (!n || !actorKind(n) || actorProgramRef(n) === programId) return
+  commit(updateNodes(d, [id], (x) => actorWithProgram(x, actorProgram(x), programId)))
+}
+
+/** Detach the actor with a snapshot of the shared blocks; the library entry remains reusable. */
+export function makeProgramIndependent(id: string): void {
+  const d = doc.value
+  const n = d.nodes.find((x) => x.id === id)
+  if (!n || !actorKind(n) || !actorProgramRef(n)) return
+  const program = actorProgram(n, d.programs)
+  commit(updateNodes(d, [id], (x) => actorWithProgram(x, program === undefined ? undefined : structuredClone(program), undefined)))
+}
+
+export function renameSharedProgram(programId: string, name: string): void {
+  const d = doc.value
+  const clean = name.trim().slice(0, 80)
+  if (!clean || !d.programs?.some((p) => p.id === programId && p.name !== clean)) return
+  commit({ ...d, programs: d.programs.map((p) => p.id === programId ? { ...p, name: clean } : p) })
 }
 
 /** R in robotics mode: turn tiles and robots by 90° around their own centres. */

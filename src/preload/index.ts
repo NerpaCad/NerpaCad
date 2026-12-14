@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { UpdateInfo } from '../main/updateInfo'
 
-export type FileKind = 'project' | 'stl' | 'obj' | 'dxf' | 'svg' | 'png' | 'webm'
+export type FileKind = 'project' | 'stl' | 'obj' | 'dxf' | 'svg' | 'png' | 'webm' | 'image'
 
 export interface OpenedFile {
   path: string

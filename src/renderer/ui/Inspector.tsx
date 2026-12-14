@@ -42,6 +42,7 @@ export function Inspector() {
   const anySolid = nodes.some((n) => !n.isHole)
   const color = nodes.find((n) => !n.isHole)?.color ?? nodes[0].color
   const robo = nodes.some(isRoboNode)
+  const referenceOnly = single?.kind === 'prim' && single.prim === 'reference' && !!single.params.reference
   const models = nodes.filter((n) => !isRoboNode(n))
   const looks = new Set(nodes.filter((n) => !n.isHole).map((n) => n.material ?? 'normal'))
   const material = looks.size === 1 ? [...looks][0] : null
@@ -70,7 +71,12 @@ export function Inspector() {
         </button>
       </div>
 
-      {robo ? (
+      {referenceOnly && single ? (
+        <>
+          <TransformFields node={single} box={A.viewport()?.sync.objects.get(single.id)?.box ?? null} />
+          <ReferenceFields node={single} />
+        </>
+      ) : robo ? (
         <RoboFields nodes={nodes} />
       ) : (
       <>
@@ -167,9 +173,26 @@ export function Inspector() {
   )
 }
 
+function ReferenceFields({ node }: { node: DocNode }) {
+  if (node.kind !== 'prim' || !node.params.reference) return null
+  const r = node.params.reference
+  const set = (patch: Partial<typeof r>) => {
+    commit(updateNodes(doc.value, [node.id], (n) => n.kind === 'prim' && n.params.reference ? { ...n, params: { ...n.params, reference: { ...n.params.reference, ...patch } } } : n))
+    if (patch.locked) selection.value = []
+  }
+  return (
+    <div class="fields" data-testid="reference-fields">
+      <NumberField label={t('ref.opacity')} value={r.opacity} min={0} max={100} step={5} onCommit={(v) => set({ opacity: v })} testId="reference-opacity" />
+      <label class="check-row"><input type="checkbox" checked={r.visible} onChange={(e) => set({ visible: (e.currentTarget as HTMLInputElement).checked })} data-testid="reference-visible" />{t('ref.visible')}</label>
+      <label class="check-row"><input type="checkbox" checked={r.locked} onChange={(e) => set({ locked: (e.currentTarget as HTMLInputElement).checked })} data-testid="reference-locked" />{t('ref.locked')}</label>
+    </div>
+  )
+}
+
 /** `box` is the node's unscaled geometry box; passed as a prop so the fields refresh when it arrives. */
 function TransformFields({ node, box }: { node: DocNode; box: Box | null }) {
   const tr = node.transform
+  const locked = node.kind === 'prim' && !!node.params.reference?.locked
   const size: Vec3 | null = box
     ? [0, 1, 2].map((k) => Math.abs((box.max[k] - box.min[k]) * tr.scale[k])) as Vec3
     : null
@@ -206,7 +229,7 @@ function TransformFields({ node, box }: { node: DocNode; box: Box | null }) {
             scale={lenScale()}
             onCommit={(v) => setSize(k, v)}
             testId={`size-${k}`}
-            disabled={fixedSize}
+            disabled={fixedSize || locked}
             title={fixedSize ? t('insp.sizeByParams') : undefined}
           />
         ))}
@@ -214,7 +237,7 @@ function TransformFields({ node, box }: { node: DocNode; box: Box | null }) {
       <div class="field-row-title">{t('insp.positionU', { u: unitName() })}</div>
       <div class="field-row">
         {AX.map((l, k) => (
-          <NumberField label={l} value={tr.position[k]} step={1} scale={lenScale()} onCommit={(v) => setPos(k, v)} testId={`pos-${k}`} />
+          <NumberField label={l} value={tr.position[k]} step={1} scale={lenScale()} onCommit={(v) => setPos(k, v)} testId={`pos-${k}`} disabled={locked} />
         ))}
       </div>
       <div class="field-row-title">{t('insp.rotation')}</div>
@@ -227,6 +250,7 @@ function TransformFields({ node, box }: { node: DocNode; box: Box | null }) {
             digits={1}
             onCommit={(v) => setRot(k, v)}
             testId={`rot-${k}`}
+            disabled={locked}
           />
         ))}
       </div>

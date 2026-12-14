@@ -32,6 +32,8 @@ export type PrimType =
   | 'wedge'
   | 'text'
   | 'mesh'
+  /** a non-printing image on a plane (`params.reference`) */
+  | 'reference'
   /** an extruded sketch: the node's transform is the sketch plane */
   | 'sketch'
   /** robotics: a 300 × 300 mm floor tile with a piece of black line */
@@ -89,7 +91,12 @@ export interface RobotSensor {
 }
 
 /** A lamp on the robotics field. Its node position is the bulb; the Z rotation aims a cone lamp. */
-export interface LightParams {
+export interface ProgramLink {
+  /** a shared program in Doc.programs; the local program is kept as a recovery copy */
+  programRef?: string
+}
+
+export interface LightParams extends ProgramLink {
   /** a cone of light (a spotlight) or a bulb that shines all round */
   kind: 'spot' | 'point'
   /** brightness at the start, 0…100 % */
@@ -109,7 +116,7 @@ export type Species = 'seal' | 'cheetah' | 'pigeon'
 export const SPECIES: Species[] = ['seal', 'cheetah', 'pigeon']
 
 /** A character of the field ('nerpa' prims — the seal was the first of them). */
-export interface NerpaParams {
+export interface NerpaParams extends ProgramLink {
   program?: unknown
   /** missing: the seal (files from before the other characters) */
   species?: Species
@@ -117,12 +124,23 @@ export interface NerpaParams {
   model?: string
 }
 
-export interface RobotParams {
+export interface RobotParams extends ProgramLink {
   /** which robot model: 'nerpabot' (built in) or one from a mod; kept even when that mod is not installed */
   model: string
   sensors: RobotSensor[]
   /** the block program as Blockly saves it (JSON) */
   program?: unknown
+}
+
+export interface ReferenceParams {
+  imageId: string
+  /** unscaled plane size, mm */
+  width: number
+  height: number
+  /** 0…100 % */
+  opacity: number
+  visible: boolean
+  locked: boolean
 }
 
 export type ExtrudeDir = 'up' | 'down' | 'both'
@@ -136,6 +154,8 @@ export interface PrimParams {
   /** twist around the local Z axis, degrees; the bottom stays fixed */
   twist?: number
   meshId?: string
+  /** non-printing reference image */
+  reference?: ReferenceParams
   /** 'sketch' prims: the drawing (solved coordinates), extrusion depth (mm) and direction */
   sketch?: Sketch
   depth?: number
@@ -213,6 +233,15 @@ export interface MeshData {
 /** The project has two scenes: the 3D model (mm) and the robotics field (shown in cm). */
 export type SceneId = 'model' | 'robo'
 
+/** An actor's initial workspace: one start hat, also used for a new shared program. */
+export const EMPTY_ACTOR_PROGRAM = { blocks: { languageVersion: 0, blocks: [{ type: 'robo_start', x: 40, y: 40 }] } }
+
+export interface SharedProgram {
+  id: string
+  name: string
+  program: unknown
+}
+
 export interface Doc {
   /** 2: sketches, 3: robotics, 4: circuits, 5: the 3D model and the robotics field are separate scenes */
   version: 5
@@ -224,6 +253,10 @@ export interface Doc {
   parked: DocNode[]
   /** imported and baked meshes, shared by both scenes */
   meshes: Record<string, MeshData>
+  /** block programs that can be assigned to several actors (format 7) */
+  programs?: SharedProgram[]
+  /** PNG/JPEG data URLs used by non-printing reference planes */
+  images?: Record<string, string>
   /** the circuits tab: an Arduino, resistors, LEDs and wires */
   circuit?: Circuit
   /** symmetry mode of the 3D scene */
@@ -252,6 +285,8 @@ export function sameContent(a: Doc, b: Doc): boolean {
   if (a === b) return true
   return (
     a.meshes === b.meshes &&
+    a.programs === b.programs &&
+    a.images === b.images &&
     a.circuit === b.circuit &&
     a.symmetry === b.symmetry &&
     a.view === b.view &&
@@ -263,6 +298,7 @@ export function sameContent(a: Doc, b: Doc): boolean {
 /** Tiles, robots, lamps and seals: objects of the robotics field that are not modelling shapes. */
 export const ROBO_PRIMS: PrimType[] = ['tile', 'robot', 'light', 'nerpa', 'terrain', 'decor']
 export const isRoboNode = (n: DocNode): boolean => n.kind === 'prim' && ROBO_PRIMS.includes(n.prim)
+export const isReferenceNode = (n: DocNode): boolean => n.kind === 'prim' && n.prim === 'reference'
 
 /** Objects with a block program of their own: robots, seals and lamps. */
 export type ActorKind = 'robot' | 'nerpa' | 'light'
@@ -273,9 +309,21 @@ export function actorKind(n: DocNode): ActorKind | null {
   if (n.prim === 'light' && n.params.light) return 'light'
   return null
 }
-export function actorProgram(n: DocNode): unknown {
+export function actorProgramRef(n: DocNode): string | undefined {
   if (n.kind !== 'prim') return undefined
-  return n.params.robot?.program ?? n.params.nerpa?.program ?? n.params.light?.program
+  return n.params.robot?.programRef ?? n.params.nerpa?.programRef ?? n.params.light?.programRef
+}
+
+export function actorProgram(n: DocNode, programs?: SharedProgram[]): unknown {
+  if (n.kind !== 'prim') return undefined
+  const ref = actorProgramRef(n)
+  const shared = ref ? programs?.find((p) => p.id === ref) : undefined
+  return shared?.program ?? n.params.robot?.program ?? n.params.nerpa?.program ?? n.params.light?.program
+}
+
+/** How many actors use a shared program, wherever the robotics scene is currently parked. */
+export function programUseCount(d: Doc, programId: string): number {
+  return sceneNodes(d, 'robo').filter((n) => actorProgramRef(n) === programId).length
 }
 
 export const identityTransform = (): Transform => ({

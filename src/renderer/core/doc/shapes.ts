@@ -37,6 +37,7 @@ export const DEFAULT_COLORS: Record<PrimType, string> = {
   roundRoof: '#ff5e3a',
   text: '#fcee0a',
   mesh: '#8a96b0',
+  reference: '#8a96b0',
   sketch: '#2bff88',
   tile: '#ffffff',
   terrain: '#b8c2cc',

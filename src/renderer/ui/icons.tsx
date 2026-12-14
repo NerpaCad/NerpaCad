@@ -46,6 +46,13 @@ export const Icon = {
       <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
     </Svg>
   ),
+  image: (p: P) => (
+    <Svg {...p}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="8" cy="9" r="1.5" />
+      <path d="m4 17 5-5 4 4 3-3 5 5" />
+    </Svg>
+  ),
   export: (p: P) => (
     <Svg {...p}>
       <path d="M12 15V4M7 9l5-5 5 5" />

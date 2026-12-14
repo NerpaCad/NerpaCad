@@ -17,7 +17,7 @@ function updateEnv(manifest: unknown): Record<string, string> {
 }
 
 const release = {
-  version: '0.3.3',
+  version: '0.3.4',
   download: 'https://nerpacad.ru/download',
   notes: { ru: 'Случайные числа и уведомления об обновлениях', en: 'Random numbers and update notifications' }
 }
@@ -68,17 +68,17 @@ test('updates: Skip persists for this release but not for a newer one', async ()
     await expect(first.win.getByTestId('update-dialog')).toBeVisible()
     await first.win.getByTestId('update-skip').click()
     await expect(first.win.getByTestId('update-dialog')).toHaveCount(0)
-    expect(JSON.parse(readFileSync(env.CAD_UPDATE_PREFS_FILE, 'utf8'))).toEqual({ skipped: '0.3.3' })
+    expect(JSON.parse(readFileSync(env.CAD_UPDATE_PREFS_FILE, 'utf8'))).toEqual({ skipped: '0.3.4' })
     expect(await first.win.evaluate(() => window.api.updateCheck())).toBeNull()
-    writeFileSync(new URL(env.CAD_UPDATE_URL), JSON.stringify({ ...release, version: '0.3.4' }))
-    expect((await first.win.evaluate(() => window.api.updateCheck()))?.version).toBe('0.3.4')
+    writeFileSync(new URL(env.CAD_UPDATE_URL), JSON.stringify({ ...release, version: '0.3.5' }))
+    expect((await first.win.evaluate(() => window.api.updateCheck()))?.version).toBe('0.3.5')
   } finally {
     await first.app.close()
   }
   const second = await launch(env)
   try {
     await expect(second.win.getByTestId('update-dialog')).toBeVisible()
-    await expect(second.win.getByTestId('update-dialog')).toContainText('0.3.4')
+    await expect(second.win.getByTestId('update-dialog')).toContainText('0.3.5')
   } finally {
     await second.app.close()
   }

@@ -26,7 +26,7 @@ test('the logo opens About with the version and the licence', async () => {
   expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   await win.click('[data-testid=brand]')
   await expect(win.locator('[data-testid=about]')).toBeVisible()
-  await expect(win.locator('[data-testid=about-version]')).toContainText('0.3.2')
+  await expect(win.locator('[data-testid=about-version]')).toContainText('0.3.3')
   await expect(win.locator('[data-testid=about]')).toContainText('GPL')
   await expect(win.locator('[data-testid=about]')).toContainText('Savelev Sviatoslav Sergeevitch')
   // the site and the code

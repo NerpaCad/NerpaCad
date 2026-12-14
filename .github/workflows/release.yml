@@ -1,0 +1,66 @@
+name: Release NerpaCad
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release tag (for example v0.3.3)
+        required: true
+        default: v0.3.3
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            command: build:win
+            artifact: windows
+          - os: ubuntu-latest
+            command: build:linux
+            artifact: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run ${{ matrix.command }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nerpacad-${{ matrix.artifact }}-${{ env.RELEASE_TAG }}
+          path: |
+            dist/NerpaCad-*.exe
+            dist/NerpaCad-*.AppImage
+            dist/NerpaCad-*.deb
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: NerpaCad ${{ env.RELEASE_TAG }}
+          body_path: CHANGELOG.md
+          files: release/NerpaCad-*
+          fail_on_unmatched_files: true

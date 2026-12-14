@@ -19,7 +19,7 @@ protocol.registerSchemesAsPrivileged([
   }
 ])
 
-type FileKind = 'project' | 'stl' | 'obj' | 'dxf' | 'svg' | 'png' | 'webm'
+type FileKind = 'project' | 'stl' | 'obj' | 'dxf' | 'svg' | 'png' | 'webm' | 'image'
 
 interface UiState {
   dirty: boolean
@@ -39,6 +39,7 @@ const MSG = {
     svg: 'Рисунок SVG',
     png: 'Картинка PNG',
     webm: 'Видео WebM',
+    image: 'Изображение PNG или JPEG',
     unsavedTitle: 'Несохранённые изменения',
     unsaved: 'В проекте есть несохранённые изменения. Закрыть без сохранения?',
     close: 'Закрыть без сохранения',
@@ -52,6 +53,7 @@ const MSG = {
     svg: 'SVG drawing',
     png: 'PNG picture',
     webm: 'WebM video',
+    image: 'PNG or JPEG image',
     unsavedTitle: 'Unsaved changes',
     unsaved: 'The project has unsaved changes. Close without saving?',
     close: 'Close without saving',
@@ -65,6 +67,7 @@ const MSG = {
     svg: 'SVG 图形',
     png: 'PNG 图片',
     webm: 'WebM 视频',
+    image: 'PNG 或 JPEG 图片',
     unsavedTitle: '未保存的更改',
     unsaved: '项目有未保存的更改。不保存就关闭吗？',
     close: '不保存并关闭',
@@ -82,6 +85,7 @@ function filters(kind: FileKind): Electron.FileFilter[] {
   if (kind === 'dxf') return [{ name: m.dxf, extensions: ['dxf'] }]
   if (kind === 'svg') return [{ name: m.svg, extensions: ['svg'] }]
   if (kind === 'png') return [{ name: m.png, extensions: ['png'] }]
+  if (kind === 'image') return [{ name: m.image, extensions: ['png', 'jpg', 'jpeg'] }]
   if (kind === 'webm') return [{ name: m.webm, extensions: ['webm'] }]
   return [{ name: m.obj, extensions: ['obj'] }]
 }
