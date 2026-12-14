@@ -14,8 +14,9 @@ const seq = (list: BlockJson[]): BlockJson | undefined => {
 }
 
 /** Python itself says whether the text parses (skipped where there is no Python). */
-const python = spawnSync('python3', ['--version']).status === 0
-const parses = (code: string) => spawnSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], { input: code }).status === 0
+const pythonCommand = process.platform === 'win32' ? 'python' : 'python3'
+const python = spawnSync(pythonCommand, ['--version']).status === 0
+const parses = (code: string) => spawnSync(pythonCommand, ['-c', 'import ast,sys; ast.parse(sys.stdin.buffer.read().decode("utf-8"))'], { input: code }).status === 0
 
 describe('blocks as Python', () => {
   it('the demo line follower: a function per start block, a loop, an if/else on the sensors', () => {
