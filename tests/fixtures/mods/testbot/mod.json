@@ -1,0 +1,135 @@
+{
+  "format": "nerpacad-mod",
+  "formatVersion": 1,
+  "id": "testbot",
+  "name": "TestBot",
+  "version": "1.0",
+  "author": "NerpaCad tests",
+  "license": "CC0",
+  "robots": [
+    {
+      "id": "testbot",
+      "name": {
+        "ru": "Тестобот",
+        "en": "TestBot"
+      },
+      "wheelRadius": 25,
+      "track": 110,
+      "maxSpeed": 250,
+      "radius": 80,
+      "height": 50,
+      "centerX": 0,
+      "pads": [
+        {
+          "port": 1,
+          "x": 40,
+          "y": 30,
+          "z": 20,
+          "facing": 0
+        },
+        {
+          "port": 2,
+          "x": 40,
+          "y": -30,
+          "z": 20,
+          "facing": 0
+        },
+        {
+          "port": 3,
+          "x": -40,
+          "y": 0,
+          "z": 20,
+          "facing": 180
+        }
+      ],
+      "model": {
+        "file": "testbot.gltf",
+        "scale": 100,
+        "forward": "+z",
+        "left": "+x",
+        "up": "+y",
+        "colors": [
+          {
+            "match": "^body$",
+            "color": "#7a3cff"
+          },
+          {
+            "match": "^top$",
+            "color": "#ffd60a",
+            "emissive": "#ffd60a"
+          }
+        ]
+      },
+      "modules": {
+        "touch": {
+          "file": "testbot.gltf",
+          "scale": 30,
+          "forward": "+z",
+          "left": "+x",
+          "up": "+y",
+          "board": "^body$"
+        }
+      }
+    }
+  ],
+  "heroes": [
+    {
+      "id": "testpet",
+      "name": {
+        "ru": "Тестозверь",
+        "en": "TestPet"
+      },
+      "like": "seal",
+      "model": {
+        "file": "testbot.gltf",
+        "scale": 100,
+        "forward": "+z",
+        "left": "+x",
+        "up": "+y"
+      },
+      "tint": "^body$",
+      "color": "#ff7f50"
+    }
+  ],
+  "props": [
+    {
+      "id": "teststep",
+      "name": {
+        "ru": "Тестоблок",
+        "en": "TestBlock"
+      },
+      "section": "relief",
+      "model": {
+        "file": "testbot.gltf",
+        "scale": 250,
+        "forward": "+z",
+        "left": "+x",
+        "up": "+y",
+        "colors": [
+          {
+            "match": "^body$",
+            "color": "#2a9d8f"
+          }
+        ]
+      }
+    },
+    {
+      "id": "testcrate",
+      "name": {
+        "ru": "Тестоящик",
+        "en": "TestCrate"
+      },
+      "section": "decor",
+      "static": false,
+      "mass": 50,
+      "model": {
+        "file": "testbot.gltf",
+        "scale": 50,
+        "forward": "+z",
+        "left": "+x",
+        "up": "+y",
+        "defaultColor": "#c47a2c"
+      }
+    }
+  ]
+}

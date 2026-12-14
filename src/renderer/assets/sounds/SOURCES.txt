@@ -1,0 +1,22 @@
+NerpaCad hero sounds — all Creative Commons 0 (public domain). Cut, levelled and
+encoded by scripts/build-sounds.py; seal_splash is synthesized there.
+
+Seal (seal_voice)            RavenWolfProds — Seals at an aquarium
+                             https://freesound.org/people/RavenWolfProds/sounds/503682/
+Seal (seal_bark, seal_roar)  felix.blume — Sea lions, Chile
+                             https://freesound.org/people/felix.blume/sounds/498626/
+Pigeon (pigeon_gugu)         5ro4 — Pigeon coo   https://freesound.org/people/5ro4/sounds/649390/
+Pigeon (pigeon_coo)          5ro4 — Pigeon walking and cooing
+                             https://freesound.org/people/5ro4/sounds/701282/
+Pigeon (pigeon_wings)        5ro4 — Pigeons taking off
+                             https://freesound.org/people/5ro4/sounds/701283/
+Cheetah (cheetah_purr)       soundofsong / Trautwein — cat purring
+                             https://freesound.org/people/soundofsong/sounds/650575/
+                             https://freesound.org/people/Trautwein/sounds/260881/
+Cheetah (cheetah_meow)       Mafon2 — Meow   https://freesound.org/people/Mafon2/sounds/436541/
+Cheetah (cheetah_chirp)      lolamadeus — Kitten meowing, pitched up 5 semitones
+                             https://freesound.org/people/lolamadeus/sounds/196251/
+Common                       Kenney (www.kenney.nl) — Music Jingles (hooray = PIZZI02,
+                             oops = PIZZI09), Impact Sounds (bell, drum = impactPunch_heavy_000,
+                             step = footstep_grass_000), Interface Sounds (click),
+                             Digital Audio (jump = phaseJump1, pew = laser4, bonus = powerUp4)

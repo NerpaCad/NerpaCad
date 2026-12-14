@@ -1,0 +1,10 @@
+Model Information:
+* title:	Геннадий (NerpaCad pigeon)
+* made for NerpaCad: the model and its texture generated with Tripo AI (https://www.tripo3d.ai) from NerpaCad's concept art
+* author:	Savelev Sviatoslav Sergeevitch (NerpaCad)
+* rigged and animated in Blender by scripts/heroes/rig_pigeon.py: wings of separate feathers for flying added; a shape key pressing the folded wings in and a texture without them for flight (pigeon-fly.jpg); a skeleton and the clips idle / walk / takeoff / flapping / gliding / landing
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+* Made with Tripo AI (free plan, CC BY 4.0): credit to Tripo (https://www.tripo3d.ai) is kept with the model.

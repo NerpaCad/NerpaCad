@@ -1,0 +1,18 @@
+{
+  "format": "nerpacad-mod",
+  "formatVersion": 1,
+  "id": "broken",
+  "name": "Broken",
+  "robots": [
+    {
+      "id": "brokenbot",
+      "wheelRadius": 20,
+      "track": 100,
+      "maxSpeed": 200,
+      "radius": 70,
+      "height": 50,
+      "pads": [{ "port": 1, "x": 30, "y": 0, "z": 15 }],
+      "model": { "file": "../testbot/testbot.gltf" }
+    }
+  ]
+}
